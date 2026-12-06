@@ -67,6 +67,34 @@ python "$SKILL/scripts/build_explainer_html.py" \
 - `.quiz` 上的 `data-groups` 属性在真实产物里 **JS 从不读取**；真正生效的是每个 `.q`
   上的 `data-group`。照抄错的那个 = 判分静默失效。
 
+## 1b. 模板库：先抄成稿，再写新讲次
+
+**不要从零写讲解，也不要凭印象定"多详细"。** 每门课有一份已验收的 exemplar，照着它写：
+
+```bash
+# 1) 看骨架与片段
+open "$SKILL/templates/exemplars/histology-H01/EXPLAINER.template.md"   # 带 {{占位}} 的空骨架
+open "$SKILL/templates/exemplars/histology-H01/snippets.md"             # 8 组可抄片段 + 图注好坏对照
+
+# 2) 写完自检（默认 warn-only，只报警不阻断）
+python "$SKILL/scripts/check_explainer_form.py" "<讲解 md>" \
+       --profile "$SKILL/templates/exemplars/histology-H01/profile.json"
+```
+
+- **`profile.json` 是数值的唯一真源**：字/页、每节字数、每节图数、每节题数、附录下限、
+  图注必须带 `（S## p##）`、时间码上限、四件套附录。文字规则见
+  [`references/03-explainer.md`](references/03-explainer.md)；两者冲突时**以 profile + 实测为准**，
+  并把结论回写 03-explainer.md。
+- **阈值只从已验收成稿的实测推**（下沿取 10 分位、上沿 90 分位），**不从理想值推**。
+  H01 的实测与偏差写在 `templates/exemplars/histology-H01/NOTES.md`。
+- **报警不阻断**是默认策略：`check_explainer_form.py` 永远 exit 0，输出 `PASS / WARN / SKIP`
+  与逐项理由；要卡死才加 `--strict`。**但 SKIP 必须写理由**，未执行不等于通过。
+- **模板不是排版模板**，是内容规格：节怎么分、每页讲多少、图插在哪、题挂在哪、文末放什么。
+  HTML 版式仍走 §1 的冻结 DOM 契约，**不要拿模板去改 CSS/JS**。
+
+新增 exemplar 的流程见 [`templates/_template-spec.md`](templates/_template-spec.md)：
+先跑检查器看差距 → 只补该学科确实不同的阈值 → 写 `NOTES.md` 记录偏差与理由 → 升 `version`。
+
 ## 2. 考题（L4）：一份题源 → 三种产物
 
 ```bash
@@ -100,9 +128,9 @@ python "$SKILL/scripts/check_all.py" --vault "<vault root>" \
        [--manifest <manifest.json>] [--profile <画像>] [--html <...>] [--work <work dir>]
 ```
 
-6 行汇总，其中 **5 行查的是 better 的产物**（`manifest` / `vault-profile` /
-`note-frontmatter` / 复用的 `vault-links` 与 `note-structure`），本 skill 自己只出
-`html-assets`。
+6 行汇总（给 `--explainer-md` 时多一行 `explainer-form`），其中 **5 行查的是 better 的产物**
+（`manifest` / `vault-profile` / `note-frontmatter` / 复用的 `vault-links` 与 `note-structure`），
+本 skill 自己出 `html-assets` 与 `explainer-form` 两行。
 
 > ⚠️ **题库规则不在总门里。** `check_all.py` 没有 `quiz` 行，`check_quiz_rules.py` 必须
 > **单独跑**。这是已知缺口（见 `docs/PLAN.md` §14），别把「总门 PASS」当成「题库合规」。
@@ -178,10 +206,13 @@ python "$SKILL/scripts/check_all.py" --vault "<vault root>" \
 | `scripts/gen_quiz_bank.py` | 题源 → 题库 JSON + `dsh-ui` 围栏 + md 折叠答案（三形态同源） |
 | `scripts/check_html_assets.py` | 校验讲解 HTML（占位残留 / 图数 / assets 双向差集 / 答案一致 / 宽度 / 体积） |
 | `scripts/check_quiz_rules.py` | 六条出题规则（四级严重度：ERROR / WARN / N-A / SKIP） |
-| `scripts/check_all.py` | 质量门总入口，6 行汇总表 |
+| `scripts/check_all.py` | 质量门总入口，6–7 行汇总表 |
+| `scripts/check_explainer_form.py` | 讲解体例检查：按 exemplar profile 核结构/密度/配图/题目/附录（默认 warn-only） |
 | `scripts/check_builder_alignment.py` | 用 AST 比对构建器与校验器的常量集，防漂移 |
 | `scripts/check_doc_paths.py` | 审计文档引用的路径是否真实存在 |
 | `templates/explainer.html` | 单文件 HTML 模板（CSS/JS 逐字继承自已验证产物） |
+| `templates/_template-spec.md` | 模板库说明：目录约定、两种用法、新增 exemplar 六步、阈值四条纪律 |
+| `templates/exemplars/histology-H01/` | 组织学主模板：`profile.json`（数值真源）/`snippets.md`（8 组片段）/`EXPLAINER.template.md`（空骨架）/`NOTES.md`（实测与偏差） |
 
 **前半程的交付物**（采集 adapter、画像、manifest、笔记生成脚本、笔记模板、笔记校验器，
 以及笔记规范与采集契约两份长文档）在 `~/.dsh/skills/better-awesome-sjtu-canvas-ppt`。

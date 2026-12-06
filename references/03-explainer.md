@@ -11,6 +11,31 @@
 **md 是唯一真源。** 对话讲解（`dsh-ui` 卷子）与单文件 HTML 都只是它的呈现形态，**内容不得漂移**：
 HTML 里的正文必须能在 md/对话原文里找到出处，不允许「HTML 版顺手补一段没核实的话」。
 
+### 0.1 先看模板库（v2）
+
+数值与结构不靠本文件的口头描述，而是靠**已验收成稿**：
+
+| 位置 | 内容 |
+|---|---|
+| [`../templates/_template-spec.md`](../templates/_template-spec.md) | 目录约定、两种用法、新增 exemplar 六步、阈值四条纪律 |
+| [`../templates/exemplars/histology-H01/profile.json`](../templates/exemplars/histology-H01/profile.json) | **数值真源**：frontmatter 字段、节标题正则、字/页、每节字数/图数/题数、附录下限、图注要求、时间码上限 |
+| [`../templates/exemplars/histology-H01/snippets.md`](../templates/exemplars/histology-H01/snippets.md) | 8 组可直接抄的片段（含图注好坏对照） |
+| [`../templates/exemplars/histology-H01/EXPLAINER.template.md`](../templates/exemplars/histology-H01/EXPLAINER.template.md) | 带 `{{占位}}` 的空骨架 |
+| [`../templates/exemplars/histology-H01/NOTES.md`](../templates/exemplars/histology-H01/NOTES.md) | 该成稿的实测值、模板化时对它的三处修正、三条已知偏差 |
+
+写新讲次前先读 `EXPLAINER.template.md` 与 `snippets.md`；写完跑
+
+```bash
+python ../scripts/check_explainer_form.py "<讲解 md>" \
+       --profile ../templates/exemplars/histology-H01/profile.json
+```
+
+本文件与 profile 冲突时**以 profile + 实测为准**，并把结论回写本文件。改动 profile 要升
+`version` 并在 exemplar 的 `NOTES.md` 记一笔。
+
+> 参考量级（H01 实测）：54 页 / 9,839 汉字（189 字/页）/ 25 图（0.46 图/页）/ 8 节 /
+> 33 题（随堂 21 + 综合 12）/ 术语 17 行 / 速查 10 行 / 待核实 5 条 / 相关链接 4 条。
+
 ---
 
 ## 1. md 真源怎么写

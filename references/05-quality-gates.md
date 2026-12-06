@@ -414,12 +414,13 @@ YAML 用 `yaml.safe_load` 解析；没有 PyYAML 时退化为「键存在性 + �
 汇总行分别给出 `realBroken=` 与 `knownLimitation=`。若**全部**是已知局限
 （`realBroken=0`），整行降为 **WARN** 而非 FAIL。
 
-### 1.8 汇总表有 6 行
+### 1.8 汇总表有 6 行（给 `--explainer-md` 时 7 行）
 
 | CHECK | 来源 | 说明 |
 |---|---|---|
 | `manifest` | 本 skill | 素材清单自洽 |
 | `html-assets` | 本 skill | 讲解 HTML |
+| `explainer-form` | 本 skill | 讲解 md 体例（模板库 profile 驱动，默认 warn-only；只在给了 `--explainer-md` 时出现） |
 | `vault-profile` | 本 skill | 画像路径真实存在 |
 | `note-frontmatter` | 本 skill | **画像驱动**的必填字段检查 |
 | `vault-links` | **复用** | canvas-ppt 的 `check_vault_links.py` |

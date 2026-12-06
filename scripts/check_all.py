@@ -313,6 +313,23 @@ def check_html(vault, html_paths, assets_dir, rep_rows, quiet, declared_list=Non
         print(out)
 
 
+def check_explainer(vault, md_paths, profile, rep_rows, quiet):
+    """讲解 md 体例检查（模板库 profile 驱动，默认 warn-only）。"""
+    if not md_paths:
+        rep_rows.append(Row("explainer-form", STATUS_SKIP, {},
+                            "没给 --explainer-md（本次没有讲解 md 产物）", ""))
+        return
+    cmd = [sys.executable, os.path.join(HERE, "check_explainer_form.py")] + list(md_paths)
+    if profile:
+        cmd += ["--profile", profile]
+    rc, out, err = run_proc(cmd)
+    status, counts = parse_own_report(out, err, rc)
+    detail = _first_error(out) or ("%d 份讲解 md" % len(md_paths))
+    rep_rows.append(Row("explainer-form", status, counts, detail, " ".join(cmd)))
+    if not quiet:
+        print(out)
+
+
 def check_profile(vault, profile_path, rep_rows, quiet):
     path = profile_path
     if not path:
@@ -694,9 +711,13 @@ def main(argv=None):
                     help="better-awesome-sjtu-canvas-ppt 的 skill 目录（提供采集 adapter、画像、manifest、gen_notes 与笔记校验器）")
     ap.add_argument("--min-recall", type=int, default=3,
                     help="传给 check_note_structure.py 的 --min-recall")
+    ap.add_argument("--explainer-md", nargs="*", default=None,
+                    help="讲解 md（可多个）；给了才跑 explainer-form 体例检查")
+    ap.add_argument("--explainer-profile", default=None,
+                    help="模板库 profile.json；默认用 templates/exemplars/histology-H01/profile.json")
     ap.add_argument("--skip", default="",
                     help="逗号分隔：canvas-ppt,links,structure,frontmatter,"
-                         "profile,manifest,html")
+                         "profile,manifest,html,explainer")
     ap.add_argument("--quiet", action="store_true", help="只打印汇总表")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
@@ -746,6 +767,10 @@ def main(argv=None):
     if "structure" not in skip and "canvas-ppt" not in skip:
         check_note_structure(vault, args.canvas_ppt_skill, args.min_recall,
                              rows, args.quiet, profile_path=profile_path)
+    if "explainer" not in skip:
+        explainer_profile = args.explainer_profile or os.path.join(
+            HERE, "..", "templates", "exemplars", "histology-H01", "profile.json")
+        check_explainer(vault, args.explainer_md, explainer_profile, rows, args.quiet)
 
     if args.json:
         print(json.dumps({

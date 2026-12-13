@@ -5,11 +5,42 @@
 检查项
 ------
 1. `{{IMG:` 残留 = 0（构建占位符没被替换，页面会显示字面量）
-2. `data:image/` 计数 = 声明图数（hero/meta 的「内嵌 N 张」）
+2. `data:image/` 计数 = 声明图数（hero/meta 的「内嵌 N 张」）。
+   **有声明才核对**（不一致 = ERROR）；没声明只报 INFO 并附实测数，不报 WARN
+   （「没写声明」本身不是缺陷，`data:image/` 的张数可以直接数出来）
 3. 正文引用的 assets 与 assets/ 目录**双向差集**为空
    （引用了不存在的文件 = 破图；目录里有没被引用的 = 多带文件）
 4. 每道题的 `data-a` / `data-answer` 与解析里的「答案 X」逐题一致
-   （解析没写字母时跳过——不制造假红）
+   （解析没写字母时跳过——不制造假红；写了「答案：」却没写字母时 WARN）。
+   **四种题目形态都要核对**（`references/03-explainer.md` §4，形态同页共存）：
+     冻结形态 `.q[data-group][data-answer]`：`<input type=radio value=n>` + `<p class="expl">`，
+       `data-answer` 的值是**选项的 value**（要按 value 反查下标）
+     章级形态 `.q[data-a]`：`<div class="opts"><button class="opt"><span class="k">A</span>` +
+       `<div class="sol"><b>答案：C</b>`，`data-a` 的值是**0-based 下标**
+     复习库形态 `.q[data-a]`：`.q` 内**任意位置**的裸 `<button class="opt" data-opt="A">`
+       （没有 `<div class="opts">` 包裹，字母写在 `data-opt` 上）+ `<div class="sol"><b>Why:</b>…`
+       + `<div class="sz">` 中文，解析**通常不写答案字母**；判断题 `data-type="judge"` 的选项字母是
+       `T`/`F` 而不是 `A`/`B`
+   形态按**每一题自己**的标记判，混合页不整体降级。
+
+   答案标记的第四种写法（`.q` 上没有 `data-a`）：正确项自己带 `data-ok="1"`
+   （或 `data-correct="true"`），答案字母取该选项的 `<span class="k">`。
+   与其它形态一样，仍要和解析里的「答案 X」逐题核对。
+
+   `data-a` / `data-answer` 的值统一解析成**答案字母**再核对，三种写法都认：
+     ① 0-based 下标数字（`1`）→ 该位置选项的字母
+     ② 选项 value 字符串（`data-answer` 的既有口径；`data-a` 也接受）→ 命中 value 的选项字母
+     ③ 答案字母（`A`–`H`；判断题 `T`/`F`；允许全角 `Ａ`–Ｈ；多选用 `A,C` / `A,B,C`）→ 直接比对
+        选项字母序列（复习库形态来自 `data-opt`，章级形态来自 `<span class="k">`，都没有时按
+        出现顺序推定为 A、B、C…，并在 INFO `quiz.optionLetterInferred` 里说明是推定）
+   非法值按失败种类分开报，文案写明是哪一种失败：
+     `quiz.answerRange`    下标越界
+     `quiz.answerValue`    `data-answer` 不是任何选项的 value
+     `quiz.answerLetter`   答案字母不在本题选项字母里
+     `quiz.answerFormat`   既不是数字、不是字母、也不是任何选项的 value
+4b. 简答题（open-ended）：选项容器为空（`<div class="opts"></div>` 或根本没有选项）**且**有解析体
+    （`.sol` / `p.expl`）→ INFO `quiz.openEnded`（简答题，无选项，不参与答案核对），既不算 ERROR
+    也不算 WARN。但「没有任何选项**也**没有解析体」仍是 ERROR `quiz.optionsMissing`（那是真坏）。
 5. hero 徽章写的题数 = 实际题数（「共 N 题」/「做 N 道选择」/「N 组 M 题」）
 6. `<img>` 上没有写死 px 宽度（窄屏会顶破卡片；应用 min(Npx,100%)）
 
@@ -35,14 +66,30 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 QUIZ_BLOCK = re.compile(r'<div class="quiz"[^>]*>')
 Q_DIV = re.compile(r'<div class="q"(?=[\s>])[^>]*>')
-# data-a 优先，其次 data-answer
-ATTR_ANSWER = re.compile(r'\bdata-(?:a|answer)="([^"]*)"')
+# 章级形态：data-a = 0-based 下标；冻结形态：data-answer = 选项的 value。语义不同，别混用。
+ATTR_A = re.compile(r'\bdata-a="([^"]*)"')
+ATTR_ANSWER = re.compile(r'\bdata-answer="([^"]*)"')
 ATTR_GROUP = re.compile(r'\bdata-group="([^"]*)"')
 ATTR_GROUPS = re.compile(r'\bdata-groups="([^"]*)"')
+# 冻结形态的选项
 RADIO = re.compile(r'<input\b[^>]*type="radio"[^>]*>')
 INPUT_VALUE = re.compile(r'\bvalue="([^"]*)"')
 INPUT_NAME = re.compile(r'\bname="([^"]*)"')
+# 章级形态的选项（references/03-explainer.md §4「章级附加形态」）
+OPTS_DIV = re.compile(r'<div\b[^>]*\bclass="[^"]*\bopts\b[^"]*"[^>]*>(.*?)</div>', re.S)
+BTN_OPT = re.compile(r'<button\b[^>]*\bclass="[^"]*\bopt\b[^"]*"[^>]*>(.*?)</button>', re.S)
+BTN_LETTER = re.compile(r'<span\b[^>]*\bclass="[^"]*\bk\b[^"]*"[^>]*>\s*([A-Za-z])\s*</span>')
+# 复习库形态的选项：裸 <button class="opt" data-opt="A">，字母挂 data-opt（没有 span.k）。
+# 只从**匹配到的 button 标签**里取，不要在整块 inner 上全局抓 —— 页尾 <script> 里也会出现
+# `'.opt[data-opt="'+a+'"]'` 这种字面量，全局抓会把 4 个选项数成 8 个。
+DATA_OPT = re.compile(r'\bdata-opt="([^"]*)"')
+# 第四种答案标记：正确项自带 `data-ok="1"`（L06 专题页那种手写形态，.q 上没有 data-a）。
+# 同样只在**匹配到的 button 标签**里读；`data-correct="true|1"` 也认。
+DATA_OK = re.compile(r'\bdata-(?:ok|correct)="([^"]*)"')
+OK_TRUE = {"1", "true", "yes", "on"}
+# 解析：冻结形态 <p class="expl">；章级形态 <div class="sol">
 EXPL_P = re.compile(r'<p class="expl">(.*?)</p>', re.S)
+SOL_DIV = re.compile(r'<div\b[^>]*\bclass="[^"]*\bsol\b[^"]*"[^>]*>(.*?)</div>', re.S)
 IMG_TAG = re.compile(r"<img\b[^>]*>")
 SRC_ATTR = re.compile(r'\b(?:src|href)="(assets/[^"]+)"')
 # 与 build_explainer_html.py 的 IMAGE_EXT **逐字一致**（目录口径靠它收集图片）
@@ -51,12 +98,21 @@ IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff", 
 # 构建器以 --src 所在目录为基准（src_dir）；校验器没有 --src，以被校验 HTML 所在目录为基准。
 FALLBACK_LIST_CANDIDATES = ("assets.txt", "图片清单.txt")
 
-# 解析里写正确答案的几种常见写法
+# 解析里写正确答案的几种常见写法（半角/全角冒号、有无「答案」前缀、中英文都要认）
 ANS_LETTER_PATTERNS = (
     re.compile(r"答案\s*[:：]?\s*([A-Z])\b"),
     re.compile(r"正确答案\s*[:：]?\s*(?:是\s*)?([A-Z])\b"),
     re.compile(r"应选\s*([A-Z])\b"),
+    # 英文写法（复习库/双语产物会出现）：必须带冒号，避免把正文里的 "Answer choices…" 误判
+    re.compile(r"Answer\s*[:：]\s*([A-Z])\b"),
+    re.compile(r"Correct\s+answer\s*[:：]\s*([A-Z])\b"),
 )
+# 「答案：」后面什么都没写（<b>答案：</b>）——标记在，字母缺，无法核对
+ANS_MARKER = re.compile(r"答案\s*[:：]|Answer\s*[:：]")
+# 答案字母列表的分隔符（多选：`A,C` / `A、B` / `A B` 都要能拆）
+ANS_SPLIT = re.compile(r"[,，、;；/\s]+")
+# 全角字母 → 半角（真实产物出现过全角标点的解析）
+FULLWIDTH_LETTER = dict((chr(0xFF21 + k), chr(ord("A") + k)) for k in range(26))
 
 DECLARED_IMG = (
     re.compile(r"内嵌\s*(\d+)\s*张"),
@@ -128,7 +184,12 @@ class Report(object):
 # ---------------------------------------------------------------- 题目解析
 
 def split_questions(html):
-    """返回 [(attrs, inner_html)]，每个 <div class="q"> 一块。"""
+    """返回 [(attrs, inner_html)]，每个 <div class="q"> 一块。
+
+    最后一块的 inner 会一直延伸到文件末（页尾的 <script> 也包含在里面），所以在
+    `<script` 处截断：页尾脚本里会出现 `'.opt[data-opt="'+a+'"]'` 这类**字面量**，
+    不截断会被当成选项/解析，也会让 13 MB 的大文件多跑几十 KB 的无用正则。
+    """
     marks = list(Q_DIV.finditer(html))
     blocks = []
     for i, m in enumerate(marks):
@@ -137,14 +198,46 @@ def split_questions(html):
         nxt_quiz = QUIZ_BLOCK.search(html, m.end())
         if nxt_quiz and nxt_quiz.start() < end:
             end = nxt_quiz.start()
-        blocks.append((m.group(0), html[m.end():end]))
+        inner = html[m.end():end]
+        cut = inner.find("<script")
+        if cut != -1:
+            inner = inner[:cut]
+        blocks.append((m.group(0), inner))
     return blocks
 
 
+def _ok_flag(tag):
+    """选项标签上是否标了「这就是正确项」（`data-ok="1"` / `data-correct="true"`）。"""
+    m = DATA_OK.search(tag)
+    return bool(m) and m.group(1).strip().lower() in OK_TRUE
+
+
 def parse_question(attrs, inner):
-    """→ dict(answer_index, options[(value, letter, text)], expl_text, group)"""
-    m = ATTR_ANSWER.search(attrs)
-    answer = m.group(1) if m else None
+    """→ dict(form, subform, answer, answer_kind,
+             options[(value, letter, name, letter_source)], expl, expl_text, has_expl, group)
+
+    **三种**形态（`references/03-explainer.md` §4，同页可共存）按**这一题自己**的标记判：
+
+      冻结形态 `form="radio"` / `subform="radio"`：`<input type=radio value=n>` 选项，
+        `data-answer` 的值 = 某个选项的 `value` → `answer_kind="value"`（要按 value 反查下标）
+      章级形态 `form="button"` / `subform="wrapped"`：
+        `<div class="opts"><button class="opt"><span class="k">A</span>` 选项，
+        `data-a` 的值 = **0-based 下标** → `answer_kind="index"`
+      复习库形态 `form="button"` / `subform="bare"`：
+        `.q` 内**任意位置**的裸 `<button class="opt" data-opt="A">`（没有 `div.opts` 包裹），
+        字母优先取 `data-opt`，其次 `<span class="k">`，都没有时按出现顺序推定 A/B/C…
+        （`letter_source` 记录来源：`data-opt` / `span.k` / `inferred`）。
+
+    两种标记都在时 `data-a` 优先（章级口径更明确）。
+    """
+    am = ATTR_A.search(attrs)
+    dm = ATTR_ANSWER.search(attrs)
+    if am:
+        answer, answer_kind = am.group(1), "index"
+    elif dm:
+        answer, answer_kind = dm.group(1), "value"
+    else:
+        answer, answer_kind = None, None
     g = ATTR_GROUP.search(attrs)
     group = g.group(1) if g else None
 
@@ -159,21 +252,94 @@ def parse_question(attrs, inner):
         lm = re.match(r"\s*([A-Z])[\.\、]", tail)
         letter = lm.group(1) if lm else None
         options.append({"value": val, "letter": letter,
-                        "name": nm.group(1) if nm else None})
+                        "name": nm.group(1) if nm else None,
+                        "letter_source": "label" if lm else None,
+                        "ok": _ok_flag(tag)})
+    form = "radio" if options else None
+    subform = "radio" if options else None
+    if not options:
+        om = OPTS_DIV.search(inner)
+        if om:
+            for bm in BTN_OPT.finditer(om.group(1)):
+                km = BTN_LETTER.search(bm.group(1))
+                # 章级形态没有 value/name：答案由 data-a 的下标给出
+                options.append({"value": None,
+                                "letter": km.group(1) if km else None,
+                                "name": None,
+                                "letter_source": "span.k" if km else None,
+                                "ok": _ok_flag(bm.group(0))})
+            if options:
+                form, subform = "button", "wrapped"
+    if not options:
+        # 复习库形态：`.q` 里任意位置的裸 `<button class="opt" data-opt="A">`。
+        # 只从匹配到的 <button …> 标签里读 data-opt（不要整块 inner 全局抓，见 DATA_OPT 注释）。
+        for k, bm in enumerate(BTN_OPT.finditer(inner)):
+            tag, body = bm.group(0), bm.group(1)
+            dm2 = DATA_OPT.search(tag)
+            km = BTN_LETTER.search(body)
+            if dm2 and re.match(r"^[A-Za-z]$", dm2.group(1).strip()):
+                letter, source = dm2.group(1).strip().upper(), "data-opt"
+            elif km:
+                letter, source = km.group(1).upper(), "span.k"
+            else:
+                # 都没有 → 按出现顺序推定（details 里会 INFO 说明是推定）
+                letter, source = chr(ord("A") + k), "inferred"
+            options.append({"value": None, "letter": letter, "name": None,
+                            "letter_source": source,
+                            "ok": _ok_flag(tag)})
+        if options:
+            form, subform = "button", "bare"
+
+    # 第四种标记：没有 data-a / data-answer，但正确项自己带 data-ok="1" → 用它的字母当答案。
+    if answer is None and options:
+        oks = [o["letter"] for o in options if o.get("ok") and o["letter"]]
+        if oks:
+            answer, answer_kind = ",".join(oks), "ok"
 
     em = EXPL_P.search(inner)
-    expl = em.group(1) if em else ""
+    sm = SOL_DIV.search(inner)
+    if em:
+        expl = em.group(1)
+    elif sm:
+        expl = sm.group(1)
+    else:
+        expl = ""
     expl_text = re.sub(r"<[^>]+>", "", expl)
-    return {"answer": answer, "group": group, "options": options,
-            "expl": expl_text, "has_expl": bool(em)}
+    return {"form": form, "subform": subform,
+            "answer": answer, "answer_kind": answer_kind,
+            "group": group, "options": options,
+            "expl": expl_text, "has_expl": bool(em or sm)}
 
 
 def expl_letter(expl_text):
+    text = "".join(FULLWIDTH_LETTER.get(ch, ch) for ch in expl_text)
     for pat in ANS_LETTER_PATTERNS:
-        m = pat.search(expl_text)
+        m = pat.search(text)
         if m:
             return m.group(1)
     return None
+
+
+def answer_letters(raw):
+    """把 `data-a` / `data-answer` 的**字母形态**值拆成大写字母列表。
+
+    `A` / `a` / `Ａ`（全角）/ `A,C` / `A、B` / `A B` / 判断题的 `T` / `F` 都要认。
+    不是字母形态（数字下标、选项 value 字符串、空值）返回 None，由调用方走别的口径。
+    """
+    if raw is None:
+        return None
+    text = "".join(FULLWIDTH_LETTER.get(ch, ch) for ch in raw).strip()
+    if not text:
+        return None
+    parts = [p for p in ANS_SPLIT.split(text) if p]
+    if not parts:
+        return None
+    out = []
+    for p in parts:
+        if not re.match(r"^[A-Za-z]$", p):
+            return None
+        out.append(p.upper())
+    return out
 
 
 def check_questions(html, rep):
@@ -181,67 +347,175 @@ def check_questions(html, rep):
     rep.info("html.questions", "题目数 %d" % len(blocks))
     for i, (attrs, inner) in enumerate(blocks):
         q = parse_question(attrs, inner)
+        form, subform = q["form"], q["subform"]
         at = "q[%d]" % (i + 1)
         if q["group"]:
             at += " group=%s" % q["group"]
+        if subform == "wrapped":
+            at += "（章级形态 .q[data-a]）"
+        elif subform == "bare":
+            at += "（复习库形态 .q[data-a] + 裸 button.opt）"
+        elif form == "radio":
+            at += "（冻结形态 .q[data-answer]）"
 
-        # 4a. data-a / data-answer 必须存在且是合法下标
+        # 4a. 选项来源：三形态按**这一题自己**的标记判，不整体降级
         rep.checked += 1
-        ans = q["answer"]
+        n_opt = len(q["options"])
+        if n_opt == 0:
+            # 简答题（open-ended）：没有选项**但**有解析体 → 不参与答案核对，不算缺陷。
+            # 必须先判它，否则会继续走答案/解析字母核对而误报（Exp4 的 4 条简答题就是这情况）。
+            if q["has_expl"]:
+                rep.info("quiz.openEnded",
+                         "%s 简答题（open-ended）：无选项，不参与答案核对"
+                         "（有解析体 <div class=\"sol\"> 或 <p class=\"expl\">）" % at)
+                continue
+            rep.error("quiz.optionsMissing",
+                      "%s 找不到任何选项：既没有 <input type=\"radio\">（冻结形态），"
+                      "也没有 <div class=\"opts\"> 里的 <button class=\"opt\">（章级形态），"
+                      "也没有 .q 内的裸 <button class=\"opt\" data-opt=\"…\">（复习库形态）；"
+                      "且没有解析体，不能当成简答题放过" % at)
+            continue
+
+        # 4b. 答案标记 → 统一解析成**答案字母**再核对。
+        #     值可能是：0-based 下标数字 / 选项 value 字符串 / 答案字母（A–H、判断题 T/F、多选 A,C）
+        rep.checked += 1
+        ans, kind = q["answer"], q["answer_kind"]
         if ans is None:
             rep.error("quiz.answerMissing",
-                      "%s 既没有 data-a 也没有 data-answer" % at)
+                      "%s 既没有 data-a（0-based 下标 / 选项字母）也没有 data-answer"
+                      "（冻结形态的选项 value），正确项上也没有 data-ok=\"1\""
+                      "（第四种写法：正确项自带标记）" % at)
             continue
-        if not re.match(r"^\d+$", ans):
-            rep.error("quiz.answerFormat",
-                      "%s 的答案下标 %r 不是十进制数字" % (at, ans))
-            continue
-        idx = int(ans)
-        n_opt = len(q["options"])
-        rep.checked += 1
-        if n_opt == 0:
-            rep.error("quiz.optionsMissing", "%s 找不到任何 radio 选项" % at)
-            continue
-        if not (0 <= idx < n_opt):
-            rep.error("quiz.answerRange",
-                      "%s 的答案下标 %d 越界（共 %d 个选项，合法 0..%d）"
-                      % (at, idx, n_opt, n_opt - 1))
-            continue
-
-        # 选项 value 应与位置一致（0-based）
-        rep.checked += 1
+        label = {"index": "data-a", "ok": "data-ok"}.get(kind, "data-answer")
         values = [o["value"] for o in q["options"]]
-        if values != [str(k) for k in range(n_opt)]:
-            rep.error("quiz.optionValues",
-                      "%s 的 radio value 序列 %r 不是 0..%d" % (at, values, n_opt - 1))
+        letters = [o["letter"] for o in q["options"]]
+        raw = ans.strip()
+        letter_list = answer_letters(ans)
+        idxs = None
+        if kind == "index" and re.match(r"^\d+$", raw):
+            idxs = [int(raw)]
+        elif kind == "value" and raw in values:
+            # data-answer 的既有口径：值就是某个选项的 value（先查它，防止 value 恰好是字母）
+            idxs = [values.index(raw)]
+        elif letter_list:
+            missing = [l for l in letter_list if l not in letters]
+            if missing:
+                rep.error("quiz.answerLetter",
+                          "%s 的 %s=%r 里的答案字母 %r 不在本题选项字母 %r 里"
+                          "（复习库形态的字母来自 data-opt，章级形态来自 <span class=\"k\">）"
+                          % (at, label, ans, missing, letters))
+                continue
+            idxs = [letters.index(l) for l in letter_list]
+        elif kind == "index" and raw in values:
+            # data-a 也接受选项 value 字符串（老产物/混合写法），按 value 反查下标
+            idxs = [values.index(raw)]
+        elif kind == "value":
+            rep.error("quiz.answerValue",
+                      "%s 的 data-answer=%s 不是任何选项的 value（选项 value 序列 %r，"
+                      "合法值 0..%d），也不是选项字母 %r"
+                      % (at, ans, values, n_opt - 1, letters))
+            continue
+        else:
+            rep.error("quiz.answerFormat",
+                      "%s 的 %s=%r 既不是 0-based 下标数字、也不是选项字母"
+                      "（A–H / 判断题 T/F / 多选 A,C）、也不是任何选项的 value"
+                      % (at, label, ans))
+            continue
 
-        # radio name 必须同组
         rep.checked += 1
-        names = set(o["name"] for o in q["options"])
-        if len(names) > 1:
-            rep.error("quiz.radioName",
-                      "%s 的 radio name 不统一：%r" % (at, sorted(names)))
+        bad = [k for k in idxs if not (0 <= k < n_opt)]
+        if bad:
+            rep.error("quiz.answerRange",
+                      "%s 的 %s=%s → 答案下标 %r 越界（共 %d 个选项，合法 0..%d）"
+                      % (at, label, ans, bad, n_opt, n_opt - 1))
+            continue
 
-        # 4b. 解析里的「答案 X」必须与下标一致
+        rep.checked += 1
+        if subform == "radio":
+            # 选项 value 应与位置一致（0-based）
+            values = [o["value"] for o in q["options"]]
+            if values != [str(k) for k in range(n_opt)]:
+                rep.error("quiz.optionValues",
+                          "%s 的 radio value 序列 %r 不是 0..%d"
+                          % (at, values, n_opt - 1))
+        elif subform == "wrapped":
+            # 章级形态没有 value：字母（span.k）必须与位置一致，否则 data-a 的映射是错的
+            expected = [chr(ord("A") + k) for k in range(n_opt)]
+            if letters != expected:
+                rep.error("quiz.optionLetters",
+                          "%s 的选项字母（<span class=\"k\">）序列 %r 不是 %r"
+                          % (at, letters, expected))
+        else:
+            # 复习库形态：字母来自 data-opt / span.k / 推定；判断题是 T/F 而不是 A/B，
+            # 所以**不**要求 A..N 序列，只要求字母存在且唯一（唯一才能核对答案）。
+            dup = sorted(set(l for l in letters if l and letters.count(l) > 1))
+            if (not all(letters)) or dup:
+                rep.error("quiz.optionLetters",
+                          "%s 的选项字母序列 %r 有缺失或重复（字母必须唯一才能核对答案）"
+                          % (at, letters))
+            inferred = [k + 1 for k, o in enumerate(q["options"])
+                        if o.get("letter_source") == "inferred"]
+            if inferred:
+                rep.info("quiz.optionLetterInferred",
+                         "%s 第 %r 个选项没有 data-opt / <span class=\"k\"> 字母，"
+                         "按出现顺序推定为 %r（**推定值**，仅在缺 data-opt 时使用）"
+                         % (at, inferred, [letters[k - 1] for k in inferred]))
+
+        if form == "radio":
+            # radio name 必须同组
+            rep.checked += 1
+            names = set(o["name"] for o in q["options"])
+            if len(names) > 1:
+                rep.error("quiz.radioName",
+                          "%s 的 radio name 不统一：%r" % (at, sorted(names)))
+
+        # 4c. 解析里的「答案 X」必须与解析出的答案字母一致（三形态都核，不跳过）
         letter = expl_letter(q["expl"])
+        target = [letters[k] for k in idxs]
         rep.checked += 1
         if letter is None:
-            rep.info("quiz.answerLetter",
-                     "%s 解析未写答案字母，跳过逐题一致性核对" % at)
+            if ANS_MARKER.search(q["expl"]):
+                if subform == "bare":
+                    # 复习库形态的解析写 <b>Why:</b> / 只有中文解释 / 「答案：」留空都是正常写法
+                    # （答案由 data-a 给出），不要求解析重复字母，所以不报 WARN。
+                    rep.info("quiz.answerLetter",
+                             "%s（复习库形态）解析写了「答案：」但没写答案字母；"
+                             "本形态不要求写字母，跳过逐题一致性核对" % at)
+                else:
+                    # 「答案：」写了但后面没有字母 —— 标记在、字母缺，核对不了
+                    rep.warn("quiz.answerLetterMissing",
+                             "%s 解析写了「答案：」但没写答案字母，"
+                             "无法核对 %s=%s 是否正确" % (at, label, ans))
+            else:
+                rep.info("quiz.answerLetter",
+                         "%s 解析未写答案字母，跳过逐题一致性核对" % at)
         else:
-            opt_letter = q["options"][idx]["letter"]
-            if opt_letter is None:
+            known = [l for l in target if l]
+            if not known:
                 rep.warn("quiz.optionLetter",
                          "%s 解析写「答案 %s」但正确项没有可识别的字母标签"
                          % (at, letter))
-            elif letter != opt_letter:
+            elif len(idxs) > 1:
+                # 多选：解析只写了一个字母时，必须是「命中其中一项」才算对
+                if letter in known:
+                    rep.info("quiz.answerLetter",
+                             "%s 是多选（%s=%s → 选项 %r），解析写「答案 %s」命中其一"
+                             % (at, label, ans, target, letter))
+                else:
+                    rep.error("quiz.answerLetterMismatch",
+                              "%s 是多选（%s=%s → 选项 %r），解析却写「答案 %s」"
+                              % (at, label, ans, target, letter))
+            elif letter != known[0]:
                 rep.error("quiz.answerLetterMismatch",
-                          "%s 的 data-answer=%s（→ 选项 %s），"
-                          "解析却写「答案 %s」" % (at, ans, opt_letter, letter))
+                          "%s 的 %s=%s（→ 选项 %s），"
+                          "解析却写「答案 %s」"
+                          % (at, label, ans, known[0], letter))
 
         rep.checked += 1
         if not q["has_expl"]:
-            rep.warn("quiz.explMissing", "%s 没有 <p class=\"expl\"> 解析" % at)
+            rep.warn("quiz.explMissing",
+                     "%s 没有 <p class=\"expl\">（冻结形态）或 <div class=\"sol\">"
+                     "（章级/复习库形态）解析" % at)
 
     # 容器 data-groups 与各题 data-group 自洽
     for gm in QUIZ_BLOCK.finditer(html):
@@ -290,9 +564,11 @@ def check_images(html, rep, declared_override=None):
                 break
     rep.checked += 1
     if declared is None:
-        rep.warn("html.imgDeclared",
-                 "页面没声明内嵌图数（找不到「内嵌 N 张」），"
-                 "data:image/ 实际 %d 处；可用 --declared-images 指定" % actual)
+        # 有声明才核对：没写「内嵌 N 张」本身不是缺陷（张数可以直接数出来），
+        # 所以只报 INFO + 实测数，不再拿 WARN 占位。
+        rep.info("html.imgDeclared",
+                 "未声明内嵌图数（找不到「内嵌 N 张」）；实测 data:image/ %d 处"
+                 "（有声明才核对；可用 --declared-images 指定）" % actual)
     elif declared != actual:
         rep.error("html.imgCountMismatch",
                   "声明内嵌 %d 张，实际 data:image/ %d 处" % (declared, actual))

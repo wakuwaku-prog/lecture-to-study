@@ -1,0 +1,334 @@
+{
+  "profile_id": "cell-biology-L06",
+  "version": "1.2.1",
+  "created": "2026-12-10",
+  "updated": "2026-12-13",
+  "change_log": [
+    {
+      "version": "1.1.0",
+      "date": "2026-12-13",
+      "why": "学习者反馈：只卡字数下限，会让知识点堆成整段长文。为第九课重排时新增 layout 段（长段上限、每节结构化块、要点条数），并把 chars_per_page 下调到与「要点+表格」体例相称的区间。",
+      "checked_by": "scripts/check_explainer_form.py 新增「版式（可读性）」行；旧 profile 无 layout 时该行为 SKIP，向后兼容。"
+    }
+  ],
+  "applies_to": {
+    "track": "cell-biology",
+    "note_type": "explainer",
+    "track_topic_field": "lecture",
+    "scope_note": "细胞生物学 L## 全课讲解。唯一蓝本是已验收的 L06（蛋白质分选）：按知识主题分节、每节「机制五问 + 随堂小测」、每条结论给实验证据。组织学 H## 仍用 histology-H01；本 profile 复用其阈值语义，替换学科特有项目（frontmatter 的 lecture / exam_scope、读法从低倍→高倍换成机制四问、配图优先细胞器与通路示意）。L13（细胞连接）为第二校准样本，结果记在 NOTES.md，不参与阈值推导。"
+  },
+  "derived_from": {
+    "md": "01 细胞生物学/L06 蛋白质分选/L06 — 全课讲解 蛋白质分选 Protein sorting among cellular compartments.md",
+    "bytes": 87408,
+    "lines": 1027,
+    "pages": 59,
+    "page_range": [
+      2,
+      60
+    ],
+    "chars_han": 15601,
+    "chars_per_page": 264.4,
+    "images": 27,
+    "quiz_items": 35,
+    "sections": 9,
+    "timestamps": 0,
+    "glossary_rows": 29,
+    "comprehensive_quiz": 12,
+    "related_items": 7,
+    "measured_with": "scripts/check_explainer_form.py --emit-profile（2026-12-10）",
+    "note": "pages 取编号节标题里的页段并集（p2–p60）；L06 正文实际引到 p63（核内体/凝聚物小节与「英文作答训练」在页段之外），故 59 是「节内页段跨度」而非课件总页数（课件 63 页）。"
+  },
+  "policy": {
+    "mode": "warn-only",
+    "rationale": "沿用 2026-12-01 的决定：检查器只报警、不硬阻断，避免新人协作者被 CI 挡住；--strict 供维护者本地使用。本 profile 不改策略，只换学科数值。",
+    "levels": {
+      "PASS": "达到 profile 下限",
+      "WARN": "低于推荐值或缺失理想项，不阻断，但必须在交付报告里列出",
+      "SKIP": "该课不适用（例如页面无对应内容），需在报告中说明理由"
+    }
+  },
+  "structure": {
+    "frontmatter_fields": [
+      "note_type",
+      "course_code",
+      "lecture",
+      "status",
+      "source",
+      "date",
+      "exam_scope",
+      "paired_note",
+      "slide_overview",
+      "source_slides",
+      "class_note",
+      "html_subtitle",
+      "html_meta",
+      "chip_ref",
+      "tags"
+    ],
+    "required_callouts": [
+      {
+        "id": "abstract",
+        "marker": "[!abstract]",
+        "must_contain": [
+          "证据口径"
+        ],
+        "purpose": "怎么用这份稿：配套文件、分节依据（按主题不按考不考）、每节小测；证据口径写清课件编号与页数、有无回放/口述、课件外内容怎么标"
+      },
+      {
+        "id": "key_takeaway",
+        "marker": "[!important]",
+        "must_contain": [
+          "一句话"
+        ],
+        "purpose": "一句话记住本讲：把全讲收成「信号 → 目的地 → 机器 → 折叠态」的一条链，可背诵"
+      },
+      {
+        "id": "section_summary",
+        "marker": "[!important]",
+        "must_contain": [
+          "本段必须记住"
+        ],
+        "purpose": "每节正文末尾一处「本段必须记住」，3–5 行把该节压成可默写的句子（L06 九节各一处）"
+      },
+      {
+        "id": "evidence_gap",
+        "marker": "[!warning]",
+        "must_contain": [
+          "课件缺口"
+        ],
+        "purpose": "证据边界：写明课件未覆盖/不能当唯一依据的部分（L06 写「本讲有两个课件缺口，别拿课件当唯一依据」），新稿标题可写成「本讲的 N 个课件缺口（证据边界）」"
+      }
+    ],
+    "mainline_section": "本讲在考卷上的位置",
+    "mainline_requires": [
+      "mermaid",
+      "与本讲主线一致的两段正文"
+    ],
+    "mainline_caption_after_mermaid": false,
+    "mainline_note": "L06 的主线块标题是「## 本讲在考卷上的位置」：先两段立主线（一个蛋白怎么知道自己该去哪），再给考卷位置表，最后 [!important] 一句话 + [!warning] 课件缺口 + Mermaid 主线图。Mermaid 后直接接第一节标题，没有单独的一句话图注——与 H01 的有意差异，新稿建议补一句图注（检查器当前只校验 mermaid 存在）。",
+    "section_title_pattern": "^## [一二三四五六七八九十]+、.+（p\\d+(?:\\s*[–—、]\\s*p\\d+)*）$",
+    "section_title_pattern_note": "L06 实测 9/11 条编号标题命中：六（p6）单页、二/五用「、」并列分散页，都能匹配；未命中的是九（括号里是 M6P，不是页段）与十一（无页段）。检查器自带的正则要求同一括号里至少两个 pNN，因此「（p6）」会被记成 unnumbered——见 NOTES.md 的偏差表。",
+    "section_min": 7,
+    "section_max": 14,
+    "per_section_subheading": "### ",
+    "per_section_quiz_marker": "### 随堂小测：N 题",
+    "per_section_quiz_marker_note": "L06/L13 都用三级标题「### 随堂小测：3 题」而不是加粗行「**随堂小测**」；检查器当前硬编码后者，故两份成稿都会被记一条 WARN。",
+    "required_appendices": [
+      "综合自测卷",
+      "英文作答训练",
+      "英中术语对照",
+      "速查表",
+      "待核实",
+      "相关链接"
+    ]
+  },
+  "density": {
+    "chars_per_page": {
+      "min": 140,
+      "ideal": 190,
+      "warn_above": 280,
+      "measured": 264.4
+    },
+    "chars_per_page_note": "1.1.0 调整：旧值 180/264/340 来自 L06 的散文体（264 字/页）。改为「要点+表格+流程图」后，同一批知识点需要更少汉字：第九课重排前 185.6、重排后预计 140–190。下限 140 防「内容被砍太薄」；超过 280 字/页先怀疑啰嗦（L06 自己 277 仍在区间内），L12 旧稿 318.8 会被标出、待同法重排。",
+    "section_chars": {
+      "min": 560,
+      "ideal": [
+        700,
+        1600
+      ],
+      "warn_above": 1700,
+      "measured_range": [
+        578,
+        1634
+      ]
+    },
+    "pages_per_section": {
+      "min": 1,
+      "max": 54,
+      "measured_range": [
+        1,
+        54
+      ]
+    },
+    "pages_per_section_note": "按检查器口径（标题里所有 pNN 取 min/max）：第一节 5 页、第三节 8 页、第四节 17 页、第七节 16 页、第十节 10 页；第二节标题并列四个分散页（p4、p37、p49、p57）被算成 54。54 是九节分布的 90 分位（nearest-rank），照实测写入，不是「放宽」。",
+    "reading_route": {
+      "required": false,
+      "where": "每条路线小节的首段 + 实验小节的首句",
+      "expect_keywords": [
+        "信号",
+        "识别",
+        "机器",
+        "能量",
+        "折叠"
+      ],
+      "note": "细胞生物学不写「低倍定位→高倍确认」。每条路线按机制四问展开：信号写在哪一端、胞质里谁识别、膜上谁开门、能量与折叠态如何；实验小节按「问题—对照—读数—结论」四步。"
+    }
+  },
+  "layout": {
+    "rationale": "2026-12-13 第二次返工：1.1.0 曾要求「每节至少一种结构化块」，结果被写成每节都摆一张要点清单 + 表格 + 流程图，反而公式化。版式应由知识类型决定（对比→表、时序→流程图、可枚举项→要点、机制推理→连贯短段），检查器只抓两类反模式：单段过长、整节清单化。",
+    "max_paragraph_chars": 150,
+    "max_paragraph_chars_note": "L06 正文段长实测 P50=74 / P90=135 / P95=146 / max=212。取 P95≈150 作上限：允许一段把机制讲透；超过就拆段、改成表格/流程图，或移入图注。",
+    "list_ratio_max": 0.65,
+    "list_min_bullets": 8,
+    "list_ratio_note": "一节里要点条目吃掉 ≥65% 汉字、且条目数 ≥8，说明该节被切成了清单——机制、因果、条件与限制写不进条目。要点只用于可枚举的判据/易错点/检查表。",
+    "prose_wall": {
+      "min_paragraphs": 4,
+      "min_chars": 110
+    },
+    "prose_wall_note": "一节里连续 ≥4 段、每段都 >110 字、且没有表格与流程图，说明还是「整块散文」；应至少把其中可对比/可编号的部分抽成表或流程。",
+    "form_hint": "同一节不要三种形式全上；连续两节不要同一主形式；全篇以「短段落 + 课件图」为骨架，表格与流程图只出现在真正有对比、有时序的地方。",
+    "measured": {
+      "tables": 8,
+      "section_mermaids": 2,
+      "bullets": 33,
+      "paragraphs": 107,
+      "max_paragraph_chars": 212,
+      "measured_with": "scripts/check_explainer_form.py --json（2026-12-13）",
+      "known_gap": "L06 第 4 节（212 字长段）与第 10 节（1466 字 / 17 段、无表格无流程图）按 1.2.0 各报 1 条 WARN；属既有样张的迁移债，重排时处理。"
+    },
+    "repeat_label_ratio_max": 0.5,
+    "repeat_label_note": "同一个加粗小标题（如每节都写 `**要点清单**`）出现在半数以上的节，说明版式被模板化；换形式，而不是换字号。"
+  },
+  "images": {
+    "total_per_page": {
+      "min": 0.3,
+      "ideal": 0.46,
+      "measured": 0.46
+    },
+    "per_section": {
+      "min": 0,
+      "ideal": 3,
+      "max": 5
+    },
+    "total_min": 24,
+    "width_px": [
+      700,
+      800
+    ],
+    "caption_required_source": true,
+    "caption_pattern": "^\\*p\\d{1,2}\\s*—\\s*.+[（(]\\s*S\\d+.*[）)]\\*$",
+    "caption_rules": [
+      "先写「这张图在证明哪一步」，再写怎么读（箭头/两态/对照组），最后给来源（S## p##）",
+      "机制图写清方向与顺序（如 SRP 四步、TIM23 五步），结构图写清亚基与两个关键位点（plug/seam）",
+      "实验图必须写出对照与读数差（无微粒体 vs 有微粒体、+甲氨蝶呤 vs −甲氨蝶呤）",
+      "表格内图注把 | 写成 \\|"
+    ],
+    "selection_rules": [
+      "一张图能证明一句话才插；纯文字页、封面、重复图不插",
+      "优先细胞器转位机器/通路示意（Sec61、TOM–TIM23、PEX5、核孔）、带两组对照的实验图、能读出方向的定量或结构图",
+      "每节至少 1 张「能指着讲」的图；允许某节 0 图（L06 第六节 KDEL 只靠一段文字与一张总表）",
+      "相邻页同类结构可合并为一张多面板图；无教师 PDF 时用录像抽帧，页图编号必须与 P## 课件总览一致，缺图标待核实"
+    ],
+    "forbidden": [
+      "只插图不写图注",
+      "图注无来源",
+      "同一页重复插图",
+      "把课件原图当装饰拼贴"
+    ]
+  },
+  "quiz": {
+    "per_section": {
+      "min": 2,
+      "ideal": 3,
+      "max": 5,
+      "measured_range": [
+        2,
+        3
+      ]
+    },
+    "comprehensive": {
+      "min": 12,
+      "max": 14,
+      "ideal": 12,
+      "measured": 12
+    },
+    "total_min": 32,
+    "answer_format": "**n.** 英文题干 + - (A)…(D) + > [!success]- 答案与解析 + > **答案 X。** 解析（课件的判断依据 + 错项错在哪）来源：S## p##。",
+    "explanation_requires_source": true,
+    "explanation_source_pattern": "来源：S\\d+\\s*p\\d+|S\\d+\\s*p\\d+",
+    "no_answer_hint": "选项不出现「以上都对/以上都不对」，不为凑题型重复出题；干扰项优先用同讲其他路线的机器（Sec61/PEX5/importin 互串）"
+  },
+  "evidence": {
+    "markers": [
+      "课堂转写（S## … 第 n 节 mm:ss）",
+      "[教材级补充，非课件原文]",
+      "[背景补充，非课件原文]",
+      "待核实",
+      "[方法判读]"
+    ],
+    "allowed_whitelist": true,
+    "markers_note": "L06 实测：[教材级补充，非课件原文] 11 处、[背景补充，非课件原文] 4 处、待核实 3 处、[我的推断] 0 处。两种「补充」同义（都是教材级、不在课件上），L06 的 abstract 明确说明；新稿二者择一即可，但必须在 abstract 里交代。",
+    "timestamps": {
+      "per_section_warn_above": 6,
+      "ideal_per_section": 0,
+      "total_measured": 0,
+      "note": "L06 只做回放画面核对（227/227 帧）、未听音频，全稿 0 个时间码，课堂口述一律不登记。有回放转写的讲次才写时间码（放课堂补充与解析），每节 ≤6 处；上限是给有音频讲次留的余量，不是 L06 的实测。"
+    },
+    "source_refs": {
+      "must_cite": [
+        "课件页序 S## p##",
+        "跨讲引用写清是哪一讲课件（如 S59 = L07 课件）"
+      ],
+      "page_order": "PDF 阅读器页序；录像重建时与 P## 索引一致"
+    }
+  },
+  "appendices": {
+    "glossary": {
+      "min_rows": 24,
+      "ideal_rows": 29,
+      "columns": [
+        "中文",
+        "English",
+        "一句话"
+      ],
+      "measured_rows": 29
+    },
+    "cheatsheet": {
+      "min_rows": 8,
+      "ideal_rows": 12,
+      "columns": [
+        "想判断",
+        "看什么"
+      ],
+      "measured_rows": 0,
+      "measured_list_items": 19
+    },
+    "pending": {
+      "min_items": 3,
+      "format": "- [ ] …",
+      "measured_items": 0,
+      "measured_forms": "L06 用 [!question]- 待核实（To verify）callout（8 条）；L13 用三列表格（5 行）",
+      "rule": "只登记真实不确定项（单位讹误、页码冲突、未上映页、课件拼写、未取得口述），不写套话"
+    },
+    "related_links": {
+      "min_items": 4,
+      "ideal_items": 6,
+      "measured_items": 7,
+      "required_targets": [
+        "正式笔记",
+        "课件总览",
+        "题库"
+      ],
+      "optional_targets": [
+        "概念页",
+        "上一讲",
+        "下一讲",
+        "课程导航"
+      ]
+    }
+  },
+  "html": {
+    "builder": "90 工具与模板/讲解构建/md2lecture_html.py",
+    "expected_report": [
+      "sections",
+      "imgs",
+      "quiz",
+      "paper"
+    ],
+    "rules": [
+      "md 为唯一真源，改 md 后必须重跑构建",
+      "不要在 HTML 里手改内容",
+      "构建后核对四项数值与 md 一致（节数 / 图数 / 随堂题数 / 综合卷题数）"
+    ]
+  }
+}

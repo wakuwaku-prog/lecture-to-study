@@ -138,35 +138,46 @@ def parse_own_report(stdout, stderr, rc):
       RESULT: PASS（无 ERROR）
       RESULT: FAIL（3 个 ERROR）
     先用 splitlines 定位 RESULT 行，再从 headline 取 ERROR/WARN 计数。
+
+    **多份产物要聚合，不能只看第一份**（2026-12-10 修）：检查器按文件/按题块各打印一条
+    headline 与一条 RESULT，早先的实现 `break` 在第一条上，于是 71 份 HTML 一起跑时
+    报告的是第一份的 `warns=0`，后面文件的 WARN 全被吞掉——典型的假绿灯。
+    现在的口径：headline 全部求和；RESULT 行任一 FAIL 即 FAIL、任一 INCOMPLETE 即
+    WARN(incomplete)、否则有 WARN 计 WARN；rc 非 0 而没有任何 FAIL/INCOMPLETE 行时
+    也按 FAIL 处理（不静默当通过）。
     """
     text = stdout or ""
-    result_line = None
-    for line in text.splitlines():
-        if RESULT_LINE.match(line.strip()):
-            result_line = line.strip()
-            break
-    if result_line is None:
+    result_lines = [line.strip() for line in text.splitlines()
+                    if RESULT_LINE.match(line.strip())]
+    if not result_lines:
         if rc == 127:
             return STATUS_FAIL, {"errors": 1, "warns": 0, "reason": "命令缺失"}
         return STATUS_FAIL, {"errors": 1, "warns": 0,
                              "reason": "无法解析输出（rc=%d）" % rc}
 
-    passed = result_line.startswith("RESULT: PASS")
-    incomplete = result_line.startswith("RESULT: INCOMPLETE")
     errs = warns = 0
-    hm = HEADLINE.search(text)
-    if hm:
-        errs, warns = int(hm.group(1)), int(hm.group(2))
-    else:
-        rm = RESULT_ERRS.search(result_line)
-        errs = int(rm.group(1)) if rm else 0
-    if incomplete:
+    for hm in HEADLINE.finditer(text):
+        errs += int(hm.group(1))
+        warns += int(hm.group(2))
+    if not HEADLINE.search(text):
+        for line in result_lines:
+            rm = RESULT_ERRS.search(line)
+            if rm:
+                errs += int(rm.group(1))
+
+    any_fail = any(l.startswith("RESULT: FAIL") for l in result_lines)
+    any_incomplete = any(l.startswith("RESULT: INCOMPLETE") for l in result_lines)
+    if any_incomplete:
         # 无 ERROR 但有检查项没执行（如 assets 口径 SKIP）→ WARN，绝不当 PASS
         return STATUS_WARN, {"errors": errs, "warns": warns,
                              "incomplete": "yes"}
-    status = STATUS_OK if passed else STATUS_FAIL
-    if status == STATUS_OK and warns:
-        status = STATUS_WARN
+    if any_fail:
+        return STATUS_FAIL, {"errors": errs or 1, "warns": warns}
+    if rc != 0:
+        # RESULT 全绿但进程非 0 退出：不认这种自相矛盾为 PASS
+        return STATUS_FAIL, {"errors": errs or 1, "warns": warns,
+                             "reason": "输出全绿但退出码 %d" % rc}
+    status = STATUS_WARN if warns else STATUS_OK
     return status, {"errors": errs, "warns": warns}
 
 
@@ -313,21 +324,75 @@ def check_html(vault, html_paths, assets_dir, rep_rows, quiet, declared_list=Non
         print(out)
 
 
-def check_explainer(vault, md_paths, profile, rep_rows, quiet):
-    """讲解 md 体例检查（模板库 profile 驱动，默认 warn-only）。"""
+EXEMPLAR_DIR = os.path.join(HERE, "..", "templates", "exemplars")
+DEFAULT_EXEMPLAR = "histology-H01"
+
+# 轨道 → exemplar 目录。按稿件路径里出现的轨道目录名判断；顺序有意义（先具体后泛化）。
+# 注意：本库的**根目录名**就叫「细胞生物学和组织学」，所以绝对路径里一定含「细胞生物学」与
+# 「组织学」两个词。必须先匹配带编号的目录名（`01 细胞生物学` / `02 组织学`），否则 H## 稿
+# 会被根目录名误判成细胞生物学轨道（实测过：3 份混合稿件全被塞进 L06 的 profile，H01 凭空多 6 条假 WARN）。
+EXEMPLAR_BY_TRACK = [
+    ("01 细胞生物学", "cell-biology-L06"),
+    ("02 组织学", "histology-H01"),
+    ("细胞生物学", "cell-biology-L06"),
+    ("组织学", "histology-H01"),
+]
+
+
+def pick_exemplar(md_path):
+    """按稿件所在轨道选 exemplar。选中不了就退回组织学基线，并由调用方登记这一事实。
+
+    两条轨道的成稿体例不同（细胞生物学 L## 的主线节叫「本讲在考卷上的位置」、节小测写
+    `### 随堂小测：N 题`；组织学 H## 用「本讲知识主线」与 `**随堂小测**`），用错 profile
+    会把合规稿报成一堆 WARN，所以按路径自动选，而不是固定用 H01。
+    """
+    norm = str(md_path).replace("\\", "/")
+    for needle, exemplar in EXEMPLAR_BY_TRACK:
+        if needle in norm:
+            cand = os.path.join(EXEMPLAR_DIR, exemplar, "profile.json")
+            if os.path.isfile(cand):
+                return exemplar, cand, True
+    return DEFAULT_EXEMPLAR, os.path.join(EXEMPLAR_DIR, DEFAULT_EXEMPLAR, "profile.json"), False
+
+
+def check_explainer(vault, md_paths, profile, rep_rows, quiet, auto_profile=True):
+    """讲解 md 体例检查（模板库 profile 驱动，默认 warn-only）。
+
+    `profile` 为显式指定的 `--explainer-profile`；未指定时按每份稿件所在轨道自动选 exemplar，
+    混合轨道的稿件分批各跑一次，报告里写明每批用的是哪个 profile。
+    """
     if not md_paths:
         rep_rows.append(Row("explainer-form", STATUS_SKIP, {},
                             "没给 --explainer-md（本次没有讲解 md 产物）", ""))
         return
-    cmd = [sys.executable, os.path.join(HERE, "check_explainer_form.py")] + list(md_paths)
-    if profile:
-        cmd += ["--profile", profile]
-    rc, out, err = run_proc(cmd)
-    status, counts = parse_own_report(out, err, rc)
-    detail = _first_error(out) or ("%d 份讲解 md" % len(md_paths))
-    rep_rows.append(Row("explainer-form", status, counts, detail, " ".join(cmd)))
-    if not quiet:
-        print(out)
+
+    if profile or not auto_profile:
+        batches = [("--explainer-profile 指定", profile, list(md_paths))]
+    else:
+        groups, order = {}, []
+        for p in md_paths:
+            name, path, matched = pick_exemplar(p)
+            key = (name, path)
+            if key not in groups:
+                groups[key] = []
+                order.append(key)
+            groups[key].append(p)
+            if not matched:
+                rep_rows.append(Row("explainer-form", STATUS_WARN, {"unmatched": 1},
+                                    "%s 不在 01 细胞生物学/ 或 02 组织学/ 下，按 %s 检查"
+                                    % (os.path.basename(p), DEFAULT_EXEMPLAR), ""))
+        batches = [(name, path, groups[(name, path)]) for name, path in order]
+
+    for label, prof, paths in batches:
+        cmd = [sys.executable, os.path.join(HERE, "check_explainer_form.py")] + list(paths)
+        if prof:
+            cmd += ["--profile", prof]
+        rc, out, err = run_proc(cmd)
+        status, counts = parse_own_report(out, err, rc)
+        detail = _first_error(out) or ("%d 份讲解 md · %s" % (len(paths), label))
+        rep_rows.append(Row("explainer-form", status, counts, detail, " ".join(cmd)))
+        if not quiet:
+            print(out)
 
 
 def check_profile(vault, profile_path, rep_rows, quiet):
@@ -492,6 +557,9 @@ def reclassify_frontmatter(out, info):
     任何一条若画像检查同样判失败，则**保留原样**（绝不隐藏真红灯）。
     """
     info = info or {}
+    # 有画像才谈得上「按画像复核」；没有画像时仍按库内既有字段约定降级
+    # （本库用 note_type 等自有字段，不用 type），但汇总里不许写「已按画像复核」。
+    has_profile = bool(info)
     verdicts = info.get("verdicts") or {}
     own_required = info.get("ownRequired") or set()
     whitelist = info.get("demoteWhitelist")
@@ -553,8 +621,13 @@ def reclassify_frontmatter(out, info):
             total = (i, int(m.group(1)), int(m.group(2)))
     if total and n_removed:
         i, n_notes, n_problems = total
-        kept[i] = ("检查 %d 篇笔记，%d 个问题（另有 %d 项硬编码判据的发现已按画像复核，"
-                   "见下）" % (n_notes, max(0, n_problems - n_removed), n_removed))
+        if has_profile:
+            note = "另有 %d 项硬编码判据的发现已按画像复核，见下" % n_removed
+        else:
+            note = ("另有 %d 项硬编码判据的发现未计入 —— 无 vault-profile 可复核，"
+                    "按本库 note_type 等自有字段约定" % n_removed)
+        kept[i] = ("检查 %d 篇笔记，%d 个问题（%s）"
+                   % (n_notes, max(0, n_problems - n_removed), note))
     return "\n".join(kept), demoted
 
 
@@ -580,6 +653,7 @@ def check_note_structure(vault, skill_dir, min_recall, rep_rows, quiet,
     demoted = []
     if status == STATUS_FAIL:
         info = own_frontmatter_verdicts(profile_path, vault)
+        has_profile = bool(info)
         display, demoted = reclassify_frontmatter(out, info)
         if demoted:
             counts = dict(counts)
@@ -591,7 +665,9 @@ def check_note_structure(vault, skill_dir, min_recall, rep_rows, quiet,
     detail = ("%d 篇笔记 / %d 个问题" % (counts.get("notes", 0), counts.get("errors", 0))
               if isinstance(counts.get("notes"), int) else counts.get("reason", ""))
     if demoted:
-        detail += "；另有 %d 项硬编码判据的发现已按画像复核" % len(demoted)
+        detail += ("；另有 %d 项硬编码判据的发现已按画像复核" % len(demoted)
+                   if has_profile else
+                   "；另有 %d 项硬编码判据的发现未计入（无 vault-profile 可复核）" % len(demoted))
     rep_rows.append(Row("note-structure", status, counts, detail, " ".join(cmd)))
 
     if not quiet:
@@ -603,8 +679,10 @@ def check_note_structure(vault, skill_dir, min_recall, rep_rows, quiet,
             st_n = len(demoted) - fm_n
             print("  [INFO] structure.reclassified — 复用校验器"
                   "**结构要求硬编码**（总结小节别名、回忆题数、待核实清单），"
-                  "字段名也硬编码为 `type`；以下 %d 项已按画像复核后降级为 INFO"
-                  "（不当作 ERROR）：" % len(demoted))
+                  "字段名也硬编码为 `type`；以下 %d 项%s降级为 INFO"
+                  "（不当作 ERROR）：" % (len(demoted),
+                                          "已按画像复核后" if has_profile
+                                          else "因缺画像、按本库字段约定"))
             for note, finding, why, cat in demoted:
                 print("         - [%s] %s — %s" % (why, finding, note))
             if fm_n:
@@ -714,7 +792,8 @@ def main(argv=None):
     ap.add_argument("--explainer-md", nargs="*", default=None,
                     help="讲解 md（可多个）；给了才跑 explainer-form 体例检查")
     ap.add_argument("--explainer-profile", default=None,
-                    help="模板库 profile.json；默认用 templates/exemplars/histology-H01/profile.json")
+                    help="显式指定讲解体例 profile.json；不给就按稿件路径自动选 "
+                         "templates/exemplars/{cell-biology-L06,histology-H01}/profile.json")
     ap.add_argument("--skip", default="",
                     help="逗号分隔：canvas-ppt,links,structure,frontmatter,"
                          "profile,manifest,html,explainer")
@@ -768,9 +847,7 @@ def main(argv=None):
         check_note_structure(vault, args.canvas_ppt_skill, args.min_recall,
                              rows, args.quiet, profile_path=profile_path)
     if "explainer" not in skip:
-        explainer_profile = args.explainer_profile or os.path.join(
-            HERE, "..", "templates", "exemplars", "histology-H01", "profile.json")
-        check_explainer(vault, args.explainer_md, explainer_profile, rows, args.quiet)
+        check_explainer(vault, args.explainer_md, args.explainer_profile, rows, args.quiet)
 
     if args.json:
         print(json.dumps({

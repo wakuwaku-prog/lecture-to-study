@@ -36,6 +36,10 @@ better-awesome-sjtu-canvas-ppt                      本 skill
 **默认从 `~/.dsh/skills/better-awesome-sjtu-canvas-ppt` 找前半程**；装在别处时给
 `check_all.py --canvas-ppt-skill <dir>`（该选项同时用于定位 better 的画像/manifest/笔记校验器）。
 
+> **唯一真源是 `~/.dsh/skills/`。** 本机另有 `~/.agents/skills/` 下两份同名旧副本
+> （2026-11-02 / 11-10 的快照，脚本与文档都落后于当前版本）。改技能**只改 `~/.dsh/skills/`**；
+> 从旧副本照抄命令或阈值会得到已修正过的错误。两者是否合并成软链，待维护者决定，不要自动删。
+
 ## 0. 三条铁律（先读，违反即停）
 
 1. **不产生学习记录。** 平台侧只做**只读 GET**，不播放视频、不触发心跳上报、不点「任务点」。
@@ -66,27 +70,50 @@ python "$SKILL/scripts/build_explainer_html.py" \
   **不要重新设计**。改动顺序：先改 reference，再改 `templates/explainer.html`，最后改脚本。
 - `.quiz` 上的 `data-groups` 属性在真实产物里 **JS 从不读取**；真正生效的是每个 `.q`
   上的 `data-group`。照抄错的那个 = 判分静默失效。
+- **两套题目形态各有唯一产出路径，不要互换**（2026-12-10 核实）：
+  - **章级形态**（`.q[data-a]` 下标 + `<button class="opt">` + `div.sol`，即时判分，带 Mermaid 图）
+    → 只由知识库内 `90 工具与模板/讲解构建/md2lecture_html.py` 从讲解 md 生成。
+    库里 17 份已交付讲解 HTML 全是这条路出来的。
+  - **冻结形态**（`.q[data-answer]` + radio + `p.expl`，交卷式）
+    → 本 skill 的 `build_explainer_html.py`，吃**源片段 HTML**，不解析 Markdown、**不认 Mermaid**、
+    不认 `.q[data-a]`。用它重出章级产物 = 丢掉 Mermaid 与现有题目。
+  - 质量门 `check_html_assets.py` 已**逐题自判形态**：`data-a` 是 0-based 下标、`data-answer`
+    是选项 value，同一页混排也各自核对。`html.imgDeclared` 只在页面声明了「内嵌 N 张」
+    （或 `--declared-images N`）时才核对，没声明是 INFO 不是通过。
 
 ## 1b. 模板库：先抄成稿，再写新讲次
 
-**不要从零写讲解，也不要凭印象定"多详细"。** 每门课有一份已验收的 exemplar，照着它写：
+**不要从零写讲解，也不要凭印象定"多详细"。** 每条轨道有一份已验收的 exemplar，照着**本轨道那份**写：
+
+| 轨道 | exemplar | 主线节 | 节小测写法 | 节数区间 |
+|---|---|---|---|---|
+| 细胞生物学 L## | `cell-biology-L06` | `## 本讲在考卷上的位置`（表格式考核定位） | `### 随堂小测：N 题` | 7–14 |
+| 组织学 H## | `histology-H01` | `## 本讲知识主线`（Mermaid） | `**随堂小测**` | 见 profile |
+
+两条轨道的写法差不是风格问题：拿 H01 的 profile 去查 L## 稿，会报一串「缺主线节 / 缺随堂小测」的假 WARN。
+`check_all.py` 现在按稿件路径（`01 细胞生物学/` 还是 `02 组织学/`）自动选 profile，认不出的路径退回 H01
+并在报告里登记这一事实。
 
 ```bash
-# 1) 看骨架与片段
-open "$SKILL/templates/exemplars/histology-H01/EXPLAINER.template.md"   # 带 {{占位}} 的空骨架
-open "$SKILL/templates/exemplars/histology-H01/snippets.md"             # 8 组可抄片段 + 图注好坏对照
+# 1) 看本轨道的骨架与片段
+open "$SKILL/templates/exemplars/cell-biology-L06/EXPLAINER.template.md"   # 带 {{占位}} 的空骨架
+open "$SKILL/templates/exemplars/cell-biology-L06/snippets.md"             # 8 组可抄片段 + 图注好坏对照
 
 # 2) 写完自检（默认 warn-only，只报警不阻断）
 python "$SKILL/scripts/check_explainer_form.py" "<讲解 md>" \
-       --profile "$SKILL/templates/exemplars/histology-H01/profile.json"
+       --profile "$SKILL/templates/exemplars/cell-biology-L06/profile.json"
 ```
 
 - **`profile.json` 是数值的唯一真源**：字/页、每节字数、每节图数、每节题数、附录下限、
   图注必须带 `（S## p##）`、时间码上限、四件套附录。文字规则见
   [`references/03-explainer.md`](references/03-explainer.md)；两者冲突时**以 profile + 实测为准**，
   并把结论回写 03-explainer.md。
+- **检查器只负责如实计数，阈值归 profile**：节标题形态（`section_title_pattern`）、节小测标记
+  （`per_section_quiz_marker`）、主线节名（`mainline_section`）、Mermaid 后要不要一句话图注
+  （`mainline_caption_after_mermaid`）都从 profile 读；profile 没定义的项输出 `SKIP` 并说明，
+  **不算 PASS**。发现检查器误报，先改检查器与 profile 的咬合，**不要去调低阈值**。
 - **阈值只从已验收成稿的实测推**（下沿取 10 分位、上沿 90 分位），**不从理想值推**。
-  H01 的实测与偏差写在 `templates/exemplars/histology-H01/NOTES.md`。
+  实测与偏差写在各自的 `NOTES.md`。
 - **报警不阻断**是默认策略：`check_explainer_form.py` 永远 exit 0，输出 `PASS / WARN / SKIP`
   与逐项理由；要卡死才加 `--strict`。**但 SKIP 必须写理由**，未执行不等于通过。
 - **模板不是排版模板**，是内容规格：节怎么分、每页讲多少、图插在哪、题挂在哪、文末放什么。
@@ -135,11 +162,15 @@ python "$SKILL/scripts/check_all.py" --vault "<vault root>" \
 > ⚠️ **题库规则不在总门里。** `check_all.py` 没有 `quiz` 行，`check_quiz_rules.py` 必须
 > **单独跑**。这是已知缺口（见 `docs/PLAN.md` §14），别把「总门 PASS」当成「题库合规」。
 
-**两条纪律**（本 skill 里最贵的一课）：
+**三条纪律**（本 skill 里最贵的一课）：
 
 1. **`SKIP` ≠ `PASS`。** 未执行的检查必须显式报 `SKIP` / `N-A` / `INCOMPLETE`，**且不计入 PASS**。
 2. **必须双向证明。** 每个校验器都要对**故意违规的样例报错**、对**合规样例通过**。
    只证明一边的校验器不可信。
+3. **门只证明它真查过的那些事。** 一条规则若因「认不出产物形态」而全条跳过，那一行绿灯是假的。
+   2026-12-10 实测：`check_html_assets.py` 原按 `docs/PLAN.md` 的冻结形态硬查，把 17 份真实
+   章级形态讲解全判 FAIL（`quiz.optionsMissing` 551 条），题目本身一个没错。查错方向时
+   **先问门是否认得清产物**，再问产物是否有错。
 
 > 实测过的四个「假绿灯」：复用的 `check_vault_links.py` 对不存在的库路径静默报 OK；
 > `check_note_structure.py` 把 frontmatter 字段名硬编码为 `type`；
@@ -206,13 +237,14 @@ python "$SKILL/scripts/check_all.py" --vault "<vault root>" \
 | `scripts/gen_quiz_bank.py` | 题源 → 题库 JSON + `dsh-ui` 围栏 + md 折叠答案（三形态同源） |
 | `scripts/check_html_assets.py` | 校验讲解 HTML（占位残留 / 图数 / assets 双向差集 / 答案一致 / 宽度 / 体积） |
 | `scripts/check_quiz_rules.py` | 六条出题规则（四级严重度：ERROR / WARN / N-A / SKIP） |
-| `scripts/check_all.py` | 质量门总入口，6–7 行汇总表 |
-| `scripts/check_explainer_form.py` | 讲解体例检查：按 exemplar profile 核结构/密度/配图/题目/附录（默认 warn-only） |
+| `scripts/check_all.py` | 质量门总入口，6–7 行汇总表；讲解体例按稿件轨道自动选 exemplar |
+| `scripts/check_explainer_form.py` | 讲解体例检查：读 profile 的节标题正则/节小测标记/主线节/Mermaid 图注要求，核结构·密度·配图·题目·附录（默认 warn-only） |
 | `scripts/check_builder_alignment.py` | 用 AST 比对构建器与校验器的常量集，防漂移 |
 | `scripts/check_doc_paths.py` | 审计文档引用的路径是否真实存在 |
 | `templates/explainer.html` | 单文件 HTML 模板（CSS/JS 逐字继承自已验证产物） |
 | `templates/_template-spec.md` | 模板库说明：目录约定、两种用法、新增 exemplar 六步、阈值四条纪律 |
-| `templates/exemplars/histology-H01/` | 组织学主模板：`profile.json`（数值真源）/`snippets.md`（8 组片段）/`EXPLAINER.template.md`（空骨架）/`NOTES.md`（实测与偏差） |
+| `templates/exemplars/histology-H01/` | 组织学 exemplar：`profile.json`（数值真源）/`snippets.md`/`EXPLAINER.template.md`/`NOTES.md`（实测与偏差） |
+| `templates/exemplars/cell-biology-L06/` | 细胞生物学 exemplar：同上四件；主线节是表格式考核定位，节小测写 `### 随堂小测：N 题` |
 
 **前半程的交付物**（采集 adapter、画像、manifest、笔记生成脚本、笔记模板、笔记校验器，
 以及笔记规范与采集契约两份长文档）在 `~/.dsh/skills/better-awesome-sjtu-canvas-ppt`。

@@ -64,6 +64,18 @@ python ../scripts/check_explainer_form.py "<讲解 md>" \
   → **每节末尾一组小测** → 章末 **20 题综合卷**（sticky 计分条 + 「重做全部」）→ 一页速查表（`.map` 卡片或 `table.tbl`）。
 - 题量与配比见 [`04-quiz.md`](04-quiz.md)：课次 5–8 题，章级每组 6 题。
 
+### 节内版式：形式按知识类型选（2026-12-13 定稿，cell-biology）
+
+> 返工结论两条：只卡字数下限 → 知识点堆成整段散文（第九课旧稿 7 节 60 段、0 表 0 流程图）；改成「每节必须有表/流程/要点」→ 每节都摆三件套，公式化。定稿：**对比进表、时序进流程图、可枚举项进要点、机制写成 ≤150 字短段**，相邻节换形式。
+
+1. `check_explainer_form.py` 的「版式（可读性）」只抓反模式：① 单段 >150 汉字；② 一节要点占 ≥65% 汉字且 ≥8 条（整节清单化）；③ ≥4 段、每段 >110 字且无表/流程图（长段堆叠）；④ 半数以上节套同一个「内容块」小标题（如 `**要点清单**`）（模板化）。
+2. **不再要求**每节必须有某种结构化块——一节纯短段+课件图，只要没有长段、没有清单化，也合格。
+3. 段落开头就是结论；只补「为什么」的一跳；不复述、不换句重说同一件事。
+4. **课件图不算结构化块**：配图解决「手边没有课件」，不解决文字冗长；图注只写「证明哪一步、怎么读」。
+5. 全稿密度 140–190 汉字/页，>280 先怀疑啰嗦。数值在 `templates/exemplars/cell-biology-L06/profile.json` 的 `layout` 段；旧 profile 无该段时输出 SKIP。
+
+选择表与三张示例见 `templates/exemplars/cell-biology-L06/snippets.md` §0；阈值推导与已知迁移债见同目录 `NOTES.md` §8。`layout` 属「体例规约」而非实测分位，合规样本 ≥3 份后按 `_template-spec.md` 复测回填。
+
 ---
 
 ## 2. 单文件 HTML：什么时候派生
@@ -193,6 +205,32 @@ python "$SKILL/scripts/build_explainer_html.py" \
 
 组名约定：`name` / `data-group` **每个题块各自唯一**（同一份题里两个 `.q` 用同一个组名会让两组 radio 互相排斥——自检⑥ 会拦）。
 
+### 每种形态由谁生成（不要互换）
+
+两套形态对应两个构建器，产物互相不可替代：
+
+| 形态 | 唯一合法产出路径 | 说明 |
+|---|---|---|
+| 章级形态（`.q[data-a]` + `.opt`，Mermaid 图） | 知识库内 `90 工具与模板/讲解构建/md2lecture_html.py` | 直接吃讲解 md：认 `### 小节`、Mermaid 围栏（渲染成 `class="flow"` 行式流程图）、`**N.**` + `- (A)` + `> [!success]- 答案` 题目块；`--embed` 出单文件 base64 |
+| 冻结形态（`.q[data-answer]` + radio） | 本 skill 的 `build_explainer_html.py` | 吃**源片段 HTML**（三段注释 + `{{IMG:}}`），不解析 Markdown、**不认 Mermaid**、不认 `.q[data-a]` |
+
+**已知边界（2026-12-10 核实）**：库里 17 份已交付讲解 HTML 全部由 `md2lecture_html.py` 产出。
+用 `build_explainer_html.py` 重出这几份会**丢掉 Mermaid 图与现有题目形态**——它至今只适用于
+「单文件 + 源片段」路线。要改章级产物的版式，改 `md2lecture_html.py` 与它内联的 CSS/JS，
+不要拿本 skill 的模板去套。
+
+### 质量门如何判这两种形态
+
+`scripts/check_html_assets.py`（L5）**逐题自判形态**，同一页里两种题块共存也各自核对：
+
+- `data-a` = **0-based 选项下标**（章级形态），越界报 `quiz.answerRange`；
+- `data-answer` = **选项的 `value` 字符串**（冻结形态），不是任何选项的 value 报 `quiz.answerValue`；
+- 两种形态都核「解析里写的答案字母」与 data 属性是否一致（`quiz.answerLetterMismatch`）；
+  章级形态解析写成 `<b>答案：</b>` 却没有字母 → `quiz.answerLetterMissing`（WARN，不假红）。
+
+`html.imgDeclared` 也只在**页面自己声明了图数**时才核对（`<!--META: … 内嵌 N 张-->` 或用
+`--declared-images N`）；没声明时报 INFO 并给出实测 `data:image/` 数，不是通过。
+
 ---
 
 ## 5. 冻结 DOM 契约（照抄，不要自己发明类名）
@@ -287,6 +325,12 @@ grep -o "{{[A-Z]*}}" "$F"    # 空
 11. **同一 `.quiz` 里两个 `.q` 共用组名** → 两组 radio 的 `name` 相同，浏览器会把它们当**同一道题**：
     选 A 题的选项会清掉 B 题的已选项，判分串台（本层写自测样例时真的这么写过一次）。
     组名约定：`name` / `data-group` **每个题块各自唯一**；自检⑥ 会拦「跨题组重复」。
+12. **质量门只认同一种题目形态** → 检查器曾按 `docs/PLAN.md` 写的冻结形态硬查，把库里 17 份
+    真实的章级形态产物全判 FAIL（`quiz.optionsMissing` 551 条），其实题目一个都没坏。
+    教训：检查器（gate）与产物形态对不上时，**先改门去认产物**，不要改产物去迁就门，
+    也不要因为「门绿了」就以为产物对——**门只证明它查过的那些事态**。
+13. **把 `data-a` 和 `data-answer` 当成同一个东西** → 前者是 0-based 下标，后者是选项 `value`。
+    混着判会出现「下标 3 在 4 个选项里合法、却是第 4 项」这种看起来对、实际对不上解析的漏判。
 
 ---
 
@@ -299,4 +343,6 @@ grep -o "{{[A-Z]*}}" "$F"    # 空
 - [ ] **assets 口径已确认并写进报告**：章级用目录口径（`assets/` 双向差集），单文件用声明清单口径；
       两者都缺 → SKIP 行里要有真实引用数。构建器打印的口径与 L5 `check_html_assets.py` 用的口径一致。
 - [ ] 章级：`hero .chips`、每节一组小测、`#paperScore` + `data-resetpaper`、一页速查表齐全。
+- [ ] **产出路径已确认**：章级形态产物出自 `md2lecture_html.py`；若动过 `build_explainer_html.py`
+      或模板 CSS/JS，重出后要核对 Mermaid 图与两套题目形态还在。
 - [ ] 产物落在画像 `explainer.outDir`；没有往知识库写临时文件。

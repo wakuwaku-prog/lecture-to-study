@@ -80,6 +80,11 @@ class Section:
     table_chars: int = 0
     table_rows: int = 0
     label: str = ""
+    # 知识块入口（2026-12-13, 1.3.0）：每节 / 每个 ### 小节的第一块是什么。
+    # [("para", "第一段原文")] / [("table", "")] / [("img", "")] / [("fence", "")] /
+    # [("bullet", "")] / [("call", "")] / [("quiz", "")]
+    entry: list[tuple[str, str]] = field(default_factory=list)
+    subs: list[tuple[str, list[tuple[str, str]]]] = field(default_factory=list)
 
 
 APPENDIX_H2 = ("综合自测卷", "英中术语对照", "速查表", "待核实", "相关链接",
@@ -256,6 +261,26 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
     mermaid_closed_at = -1
     par_buf: list[str] = []
     in_table = False
+    # 知识块入口跟踪（1.3.0）：scope 是当前「知识块」的第一块；pending_sub 记录它属于
+    # 哪个 ### 小节（None 表示属于本节开头）。
+    scope: list[tuple[str, str]] = []
+    pending_sub: str | None = None
+
+    def rec(kind: str, text: str = "") -> None:
+        """记下当前知识块的第一块是什么（只记第一块，够用来查裸块开场）。"""
+        if cur is not None and not scope:
+            scope.append((kind, text.strip()[:400]))
+
+    def close_scope() -> None:
+        """把当前知识块的第一块归到所属的节或 ### 小节。"""
+        nonlocal scope, pending_sub
+        if cur is not None and scope:
+            if pending_sub is not None:
+                cur.subs.append((pending_sub, scope))
+            elif not cur.entry:
+                cur.entry = scope
+        scope = []
+        pending_sub = None
 
     def flush_par() -> None:
         """把缓冲区里的一串正文行收成一段，记长度供「长段落」检查。
@@ -265,9 +290,11 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
         """
         nonlocal par_buf
         if cur is not None and par_buf:
-            n = len(HAN.findall("".join(par_buf)))
+            joined = "".join(par_buf).strip()
+            n = len(HAN.findall(joined))
             if n >= 12:
                 cur.par_lens.append(n)
+                rec("para", joined)
         par_buf = []
 
     for lineno, raw in enumerate(lines[start:]):
@@ -286,10 +313,12 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
         m = CALLOUT_RE.match(line)
         if m:
             doc.callouts.setdefault(m.group(1).lower(), m.group(2))
+            rec("call")
 
         if stripped.startswith("```mermaid") or stripped.startswith("~~~mermaid"):
             doc.has_mermaid = True
             mermaid_open = True
+            rec("fence")
             if cur is not None:
                 cur.mermaids += 1
             continue
@@ -304,9 +333,10 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
             doc.mainline_caption = True
             mermaid_closed_at = -1
 
-        if line.startswith("## "):
+        if line.startswith("## ") and not line.startswith("### "):
             # 换到新的 ## 之前，先把一个还没收尾的 callout 块结掉
             flush_par()
+            close_scope()
             in_table = False
             count_pending_callout(doc, call_block)
             call_block = []
@@ -351,6 +381,26 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
                 doc.has_mainline = True
             continue
 
+        # 知识块（### 小节）：小节标题本身不算内容块；它的第一块单独记，供入口检查。
+        if stripped.startswith("### "):
+            flush_par()
+            in_table = False
+            if cur is not None:
+                close_scope()
+                pending_sub = stripped[4:].strip()
+                cur.han += len(HAN.findall(line))
+                cur.timestamps += len(TS_RE.findall(line))
+                if marker_re is not None:
+                    if marker_re.search(stripped):
+                        cur.has_marker = True
+                    else:
+                        cur.subheads += 1
+                elif "**随堂小测**" in stripped:
+                    cur.has_marker = True
+                else:
+                    cur.subheads += 1
+            continue
+
         # 版式切分：空行/列表/表格/引用/图片/公式/测题都是段落边界；表格与列表单独
         # 计数，供「每节要有可视化块、不要整节堆长段」的检查使用。
         if not stripped:
@@ -359,12 +409,14 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
         elif re.match(r"^[-*+]\s+", stripped):
             flush_par()
             in_table = False
+            rec("bullet")
             if cur is not None and not stripped.startswith(("- (", "* (", "- [ ]", "* [ ]")):
                 cur.bullets += 1
                 cur.bullet_chars += len(HAN.findall(stripped))
         elif stripped.startswith("|"):
             flush_par()
             if cur is not None:
+                rec("table")
                 if not in_table:
                     cur.tables += 1
                 if not TABLE_SEP_RE.match(stripped):
@@ -431,8 +483,6 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
 
         if cur is not None:
             cur.han += len(HAN.findall(line))
-            if stripped.startswith("### "):
-                cur.subheads += 1
             if marker_re is not None:
                 # profile 给了 per_section_quiz_marker（如 `### 随堂小测：N 题`）→ 按正则认
                 if marker_re.search(stripped):
@@ -444,6 +494,7 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
 
             imgs = list(IMG_RE.finditer(line))
             if imgs:
+                rec("img")
                 cur.images += len(imgs)
                 for im in imgs:
                     w = WIDTH_RE.search(im.group(1) + "]]")
@@ -452,6 +503,7 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
                 img_pending = True
 
             if QUIZ_ITEM_RE.match(stripped):
+                rec("quiz")
                 if in_comprehensive:
                     doc.comp_quiz += 1
                 else:
@@ -471,6 +523,7 @@ def parse(path: Path, profile: dict | None = None) -> Doc:
             doc.comp_src += 1
 
     flush_par()
+    close_scope()
     # 文末最后一个 callout 块可能没有后续非空行来触发收尾
     count_pending_callout(doc, call_block)
     return doc
@@ -526,6 +579,7 @@ def measured(doc: Doc) -> dict:
 
 
 def check(doc: Doc, profile: dict) -> list[dict]:
+    narr = profile.get("narrative") or {}
     rows: list[dict] = []
     st = profile.get("structure", {})
     dn = profile.get("density", {})
@@ -687,6 +741,256 @@ def check(doc: Doc, profile: dict) -> list[dict]:
             "；".join(problems) or f"无 >{mpc} 字长段；{m['tables']} 表 / "
                                    f"{m['section_mermaids']} 流程图 / {m['bullets']} 条要点；"
                                    f"各节要点占比 {mix}%")
+
+    # 4c. 知识块入口（2026-12-13, 1.3.0）：每个知识块要「有名字、有引入」。
+    #      名字 = 节/小节标题本身说明了讲什么；引入 = 进入形式块之前先有一句交代
+    #      （要解决的问题，或这一段从哪来、要回答什么）。引入不强制写成问句：
+    #      一句陈述性的引导同样算引入；只抓「标题无名字」和「直接甩出表格/图/要点」。
+    en = profile.get("entry") or {}
+    if not en:
+        add("知识块入口（名字与引入）", "SKIP", "该 profile 未定义 entry 段（旧版 profile），本行不计入 PASS")
+    else:
+        KIND_ZH = {"table": "表格", "img": "图片", "fence": "流程图", "quiz": "题目",
+                   "call": "callout", "bullet": "要点列表", "para": "段落"}
+        lead = en.get("section_lead") or {}
+        lmin = lead.get("min_chars", 12) or 0
+        exempt = en.get("section_lead_exempt") or []
+        naked = en.get("naked_kinds") or ["table", "img", "fence", "quiz", "call", "bullet"]
+        submin = en.get("subheading_min_chars", 4) or 0
+        banned = en.get("subheading_banned_words") or []
+        sub_ex = re.compile(en.get("sub_exempt_pattern") or r"随堂小测|答案|解析")
+
+        problems: list[str] = []
+        ok_blocks = 0
+        used_first: set[tuple[int, str]] = set()
+
+        def check_block(scope_title: str, entry, tail: str) -> None:
+            """判一个知识块的入口；合规则计一次。"""
+            nonlocal ok_blocks
+            kind, text = (entry[0] if entry else ("", ""))
+            if kind == "para":
+                n = len(HAN.findall(text))
+                if lmin and n < lmin:
+                    problems.append(f"{tail}「{scope_title}」引入过短（{n} 字 < {lmin}）")
+                else:
+                    ok_blocks += 1
+            elif kind in naked:
+                problems.append(f"{tail}「{scope_title}」直接以{KIND_ZH.get(kind, kind)}开场，"
+                                f"前面没有一句引入")
+            elif not kind:
+                problems.append(f"{tail}「{scope_title}」没有名字也没有引入")
+            else:
+                problems.append(f"{tail}「{scope_title}」没有引入")
+
+        for i, s_ in enumerate(secs):
+            if any(t in s_.title for t in exempt):
+                continue
+            tail = f"第{i+1}节"
+            if s_.entry:
+                check_block(s_.title, s_.entry, tail)
+            else:
+                # 节标题后直接进 ### 小节：名字与引入交给第一个小节承担
+                first = next(((t, e) for t, e in s_.subs if not sub_ex.search(t)), None)
+                if first:
+                    used_first.add((i, first[0]))
+                    check_block(first[0], first[1], tail)
+                else:
+                    problems.append(f"{tail}「{s_.title}」没有名字也没有引入")
+            for title, sub_entry in s_.subs:
+                if sub_ex.search(title) or (i, title) in used_first:
+                    continue
+                hn = len(HAN.findall(title))
+                if submin and hn < submin:
+                    problems.append(f"{tail}小节「{title}」标题太短（{hn} 字）")
+                elif title.strip() in banned:
+                    problems.append(f"{tail}小节「{title}」是泛称（缺名字）")
+                check_block(title, sub_entry, f"{tail}小节")
+        add("知识块入口（名字与引入）", "WARN" if problems else "PASS",
+            "；".join(problems) or f"{ok_blocks} 个知识块均有名字，且在表格/图/要点之前有一句引入")
+
+    # 4c2. 行文逻辑（2026-12-13, 1.5.1）：先摆问题，再用连贯论证推进；禁止模板式引导句。
+    #      判两件可判的事：① 文中是否出现填空骨架句（「这段要回答的是」「合上讲义，你能
+    #      说出」这类把内容往槽位里塞的句式）；② 每个编号节的第一段有没有先交代本节要
+    #      解决的问题（问题/为什么/是否/取决于…任一提示词，或首段以问号收尾）。
+    pr = profile.get("prose") or {}
+    problems = []
+    for phrase in (pr.get("template_phrases") or [
+            "这段要回答的是", "本段要回答的是", "合上讲义", "这一段的要点",
+            "你能说出", "下面我们看", "这里要强调的是"]):
+        cnt = doc.text.count(phrase)
+        if cnt:
+            problems.append(f"模板式引导句「{phrase}」{cnt} 处")
+    if pr.get("require_problem_lead"):
+        cue = re.compile(pr.get("problem_cue_pattern") or
+                         r"问题|为什么|是否|能不能|取决于|关键|要弄清|先问|难点"
+                         r"|如何|怎样|哪一侧|哪一层|才算|还是")
+        nolead = []
+        for i, s_ in enumerate(secs):
+            first = s_.entry[0] if s_.entry else None
+            if first is None and s_.subs:
+                first = s_.subs[0][1][0] if s_.subs[0][1] else None
+            if first is None:
+                nolead.append(f"第{i+1}节")
+                continue
+            kind, text = first
+            head = text.strip()
+            if kind != "para" or not (
+                    cue.search(head[:300]) or head[:300].rstrip().endswith(("？", "?"))):
+                nolead.append(f"第{i+1}节")
+        if nolead:
+            problems.append("未先摆出本节要解决的问题：" + "、".join(nolead))
+    if pr:
+        add("行文逻辑（连贯论证）", "WARN" if problems else "PASS",
+            "；".join(problems) or "无模板式引导句，各节首段均先交代要解决的问题")
+
+    # 4d. 图文结合：每张图都要被讲（定位 → 读符号 → 得读数 → 连结论）
+    problems = []
+    if m["images"]:
+        loc_re = re.compile(
+            r"左列|右列|左侧|右侧|上半|下半|上方|下方|上排|下排|中间|中央|边缘|深处"
+            r"|箭头|标号|曲线|虚线|实线|横轴|纵轴|横坐标|纵坐标|色块|深色|浅色"
+            r"|第一管|第二管|第三管|第一行|第二行|流程|自上而下|自左|第一段|分支"
+            r"|节点|阴影|放大|嵌在|外圈|内圈|两端|环路|虚线框|右端|左端|顶行|底行")
+        CCL_RE = re.compile(r"所以|因此|这说明|表明|可见|结论|意味着|才谈得上|才知道|说明")
+        lines = doc.text.splitlines()
+        cur_title = "正文"
+        sec_i = 0
+        bad: dict[int, dict] = {}
+        for idx, ln in enumerate(lines):
+            st = ln.strip()
+            if NUMBERED_SECTION_RE.match(st):
+                sec_i += 1
+                cur_title = re.sub(r"^##\s*", "", st)
+                cur_title = strip_ordinal_prefix(cur_title) or "本节"
+                continue
+            if not IMG_RE.search(st):
+                continue
+            if sec_i == 0:  # 开篇 hero 图不计入（没有知识块可挂）
+                continue
+            j = idx + 1
+            buf: list[str] = []
+            while j < len(lines):
+                s2 = lines[j].strip()
+                if (NUMBERED_SECTION_RE.match(s2) or s2.startswith("## ")
+                        or s2.startswith("### ") or IMG_RE.search(s2)):
+                    break
+                if s2 and not (s2.startswith("*") and CAPTION_SRC_RE.search(s2)):
+                    buf.append(s2)
+                j += 1
+            body = re.sub(r"[*_`>#\[\]|!\-\u2014]+", " ", "\n".join(buf))
+            h = len(HAN.findall(body))
+            rec = bad.setdefault(sec_i, {"title": cur_title, "short": 0,
+                                         "noloc": 0, "noccl": 0, "n": 0})
+            rec["n"] += 1
+            if h < narr.get("image_read_min_han", 40):
+                rec["short"] += 1
+            elif not loc_re.search(body):
+                rec["noloc"] += 1
+            elif not CCL_RE.search(body):
+                rec["noccl"] += 1
+        for _, rec in sorted(bad.items()):
+            if not (rec["short"] or rec["noloc"] or rec["noccl"]):
+                continue
+            parts = []
+            if rec["short"]:
+                parts.append(f"{rec['short']} 处图后无读图文字（<{narr.get('image_read_min_han', 40)} 汉字）")
+            if rec["noloc"]:
+                parts.append(f"{rec['noloc']} 处读图未指认部位")
+            if rec["noccl"]:
+                parts.append(f"{rec['noccl']} 处读图只列事实没给结论（缺「所以/这说明」）")
+            problems.append(f"「{rec['title']}」{'、'.join(parts)}")
+        add("图文结合（每张图都要被讲）", "WARN" if problems else "PASS",
+            "；".join(problems) or f"{m['images']} 张图后均有定位 + 读数的读图文字")
+
+    # 4e. 关键词中英对照：开头 5–8 行 中文 / English / 一句话
+    problems = []
+    lines = doc.text.splitlines()
+    first_sec = next((i for i, ln in enumerate(lines)
+                      if NUMBERED_SECTION_RE.match(ln.strip())), None)
+    n_rows = 0
+    gloss: list[tuple[str, str]] = []
+    if first_sec is not None:
+        hdr_ok = False
+        for ln in lines[:first_sec]:
+            st = ln.strip()
+            if not st.startswith("|"):
+                continue
+            cells = [c.strip() for c in st.strip("|").split("|")]
+            if not hdr_ok:
+                joined = " ".join(cells)
+                if "中" in joined and re.search(r"English|英文", joined):
+                    hdr_ok = True
+                continue
+            if TABLE_SEP_RE.match(st):
+                continue
+            if hdr_ok and any(cells):
+                n_rows += 1
+                if len(cells) >= 2 and cells[0] and re.search(r"[A-Za-z]", cells[1]):
+                    gloss.append((re.sub(r"[（(].*?[）)]", "", cells[0]).strip(), cells[1]))
+    t_lo, t_hi = (narr.get("terms_rows") or [5, 8])[:2]
+    if n_rows < t_lo:
+        problems.append(f"开头术语表 {n_rows} 行（需 {t_lo}–{t_hi} 行：中文 / English / 一句话）")
+    add("关键词中英对照（开头术语表）", "WARN" if problems else "PASS",
+        "；".join(problems) or "开头有关键词中英对照表")
+
+    # 4f. 术语首现中英对照（1.5.2）：开头术语表只是索引，正文里每个专业词**第一次出现**
+    #     必须写成「中文（English）」，读者顺着读就能对上英文；只查开头表等于没查。
+    #     两处都查：开头关键词表 + 文末「英中术语对照」全表。
+    problems = []
+    body_lines = [ln for ln in lines[(first_sec or 0):]
+                  if ln.strip() and not re.match(r"^(\||#|!\[\[|\*p\d|\*\*?p\d|>|~~~|```)", ln.strip())]
+    body = "\n".join(body_lines)
+    tail_gloss: list[tuple[str, str]] = []
+    for i, ln in enumerate(lines):
+        if i < (first_sec or 0):
+            continue
+        if not re.match(r"^##\s*.*(术语|glossar|Glossar)", ln.strip(), re.I):
+            continue
+        for ln2 in lines[i + 1:]:
+            st = ln2.strip()
+            if st.startswith("## "):
+                break
+            if not st.startswith("|"):
+                continue
+            cells = [c.strip() for c in st.strip("|").split("|")]
+            if len(cells) >= 2 and cells[0] and re.search(r"[A-Za-z]", cells[1]) \
+               and cells[0] not in ("中文", "术语", "词", "英文") and cells[1] not in ("English",):
+                if not re.match(r"^[-\s|]+$", cells[0]):
+                    tail_gloss.append((re.sub(r"[（(].*?[）)]", "", cells[0]).strip(), cells[1]))
+
+    def _norm(x: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", x.lower())
+
+    def _has_en(seg: str, en: str) -> bool:
+        if re.search(r"[（(]\s*" + re.escape(en), seg, re.I):
+            return True
+        ne = _norm(en)[:12]
+        for m in re.finditer(r"[（(]\s*([^）)]{2,40})[）)]", seg):
+            got = _norm(m.group(1))[:12]
+            if got and len(ne) >= 5 and (got == ne or got.startswith(ne) or ne.startswith(got)):
+                return True
+        return False
+
+    seen: set[str] = set()
+    missing: list[str] = []
+    for zh, en in gloss + tail_gloss:
+        en0 = en.split("/")[0].split("(")[0].strip()
+        key = zh + "|" + _norm(en0)
+        if not zh or not en0 or key in seen:
+            continue
+        seen.add(key)
+        idx = body.find(zh)
+        if idx < 0:
+            missing.append(f"{zh}（{en0}）未在正文段落出现")
+            continue
+        seg = body[idx: idx + len(zh) + 40]
+        if not _has_en(seg, en0):
+            missing.append(f"{zh}（{en0}）")
+    if missing:
+        problems.append("正文首现未带英文：" + "、".join(missing[:8]) +
+                        (f" 等 {len(missing)} 个" if len(missing) > 8 else ""))
+    add("术语首现中英对照（随文）", "WARN" if problems else "PASS",
+        "；".join(problems) or f"{len(seen)} 个术语均在正文首现处带英文")
 
     # 5. 配图
     problems = []

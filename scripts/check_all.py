@@ -356,43 +356,24 @@ def pick_exemplar(md_path):
 
 
 def check_explainer(vault, md_paths, profile, rep_rows, quiet, auto_profile=True):
-    """讲解 md 体例检查（模板库 profile 驱动，默认 warn-only）。
+    """讲解 md 结构合同检查（check_explainer_coverage.py，默认 warn-only，无阈值、不评文风）。
 
-    `profile` 为显式指定的 `--explainer-profile`；未指定时按每份稿件所在轨道自动选 exemplar，
-    混合轨道的稿件分批各跑一次，报告里写明每批用的是哪个 profile。
+    2026-12-16 起旧阈值检查器（check_explainer_form.py + profile 阈值）退役；`profile` /
+    `auto_profile` 参数只为兼容旧 CLI 保留，不再参与检查（轨道差异由写作指南与 exemplar 承担）。
+    `prose_review.py` 是审稿提示，不进总门，需要时单独运行。
     """
     if not md_paths:
         rep_rows.append(Row("explainer-form", STATUS_SKIP, {},
                             "没给 --explainer-md（本次没有讲解 md 产物）", ""))
         return
 
-    if profile or not auto_profile:
-        batches = [("--explainer-profile 指定", profile, list(md_paths))]
-    else:
-        groups, order = {}, []
-        for p in md_paths:
-            name, path, matched = pick_exemplar(p)
-            key = (name, path)
-            if key not in groups:
-                groups[key] = []
-                order.append(key)
-            groups[key].append(p)
-            if not matched:
-                rep_rows.append(Row("explainer-form", STATUS_WARN, {"unmatched": 1},
-                                    "%s 不在 01 细胞生物学/ 或 02 组织学/ 下，按 %s 检查"
-                                    % (os.path.basename(p), DEFAULT_EXEMPLAR), ""))
-        batches = [(name, path, groups[(name, path)]) for name, path in order]
-
-    for label, prof, paths in batches:
-        cmd = [sys.executable, os.path.join(HERE, "check_explainer_form.py")] + list(paths)
-        if prof:
-            cmd += ["--profile", prof]
-        rc, out, err = run_proc(cmd)
-        status, counts = parse_own_report(out, err, rc)
-        detail = _first_error(out) or ("%d 份讲解 md · %s" % (len(paths), label))
-        rep_rows.append(Row("explainer-form", status, counts, detail, " ".join(cmd)))
-        if not quiet:
-            print(out)
+    cmd = [sys.executable, os.path.join(HERE, "check_explainer_coverage.py")] + list(md_paths)
+    rc, out, err = run_proc(cmd)
+    status, counts = parse_own_report(out, err, rc)
+    detail = _first_error(out) or ("%d 份讲解 md · 结构合同" % len(md_paths))
+    rep_rows.append(Row("explainer-form", status, counts, detail, " ".join(cmd)))
+    if not quiet:
+        print(out)
 
 
 def check_profile(vault, profile_path, rep_rows, quiet):
@@ -790,10 +771,9 @@ def main(argv=None):
     ap.add_argument("--min-recall", type=int, default=3,
                     help="传给 check_note_structure.py 的 --min-recall")
     ap.add_argument("--explainer-md", nargs="*", default=None,
-                    help="讲解 md（可多个）；给了才跑 explainer-form 体例检查")
+                    help="讲解 md（可多个）；给了才跑 explainer-form 结构合同检查")
     ap.add_argument("--explainer-profile", default=None,
-                    help="显式指定讲解体例 profile.json；不给就按稿件路径自动选 "
-                         "templates/exemplars/{cell-biology-L06,histology-H01}/profile.json")
+                    help="已废弃（兼容旧命令保留，忽略）：结构合同检查不使用 profile 阈值")
     ap.add_argument("--skip", default="",
                     help="逗号分隔：canvas-ppt,links,structure,frontmatter,"
                          "profile,manifest,html,explainer")

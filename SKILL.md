@@ -81,46 +81,36 @@ python "$SKILL/scripts/build_explainer_html.py" \
     是选项 value，同一页混排也各自核对。`html.imgDeclared` 只在页面声明了「内嵌 N 张」
     （或 `--declared-images N`）时才核对，没声明是 INFO 不是通过。
 
-## 1b. 模板库：先抄成稿，再写新讲次
+## 1b. 讲解怎么写：指南 + 格式范例（不再按阈值打分）
 
-**不要从零写讲解，也不要凭印象定"多详细"。** 每条轨道有一份已验收的 exemplar，照着**本轨道那份**写：
+**讲解是一篇给人读的文章，不是填满的检查表。** 2026-12-16 的改写把旧方案（profile 数值 → 正则/阈值检查
+→ 每项 WARN）废除了：规则越多、稿子越像套子，读者越读不下去。现在只有三层，各管一件事：
 
-| 轨道 | exemplar | 主线节 | 节小测写法 | 节数区间 |
-|---|---|---|---|---|
-| 细胞生物学 L## | `cell-biology-L06` | `## 本讲在考卷上的位置`（表格式考核定位） | `### 随堂小测：N 题` | 7–14 |
-| 组织学 H## | `histology-H01` | `## 本讲知识主线`（Mermaid） | `**随堂小测**` | 见 profile |
+| 层 | 在哪 | 干什么 |
+|---|---|---|
+| 写作指南 | [`references/03-explainer.md`](references/03-explainer.md) §0–§1 | 原则与坏法（问题导向、每张图只解释一次、读图给判断、术语随文、证据边界、允许替代解释）；**无阈值、不判分** |
+| 格式范例 | `templates/exemplars/<轨道>/` | `EXPLAINER.template.md` 骨架、`snippets.md` 可抄片段与图注对照、`NOTES.md` 修订记录、`profile.json` 轨道卡（只留版式提示，不设合格线） |
+| 机器检查 | `scripts/check_explainer_coverage.py`（合同）+ `scripts/prose_review.py`（提示，永远 exit 0，无分数） | 只列客观事实与可疑处，好坏由人读 |
 
-两条轨道的写法差不是风格问题：拿 H01 的 profile 去查 L## 稿，会报一串「缺主线节 / 缺随堂小测」的假 WARN。
-`check_all.py` 现在按稿件路径（`01 细胞生物学/` 还是 `02 组织学/`）自动选 profile，认不出的路径退回 H01
-并在报告里登记这一事实。
+**动笔前先读本轨道 exemplar 的 `EXPLAINER.template.md` 与 `snippets.md`**（`cell-biology-L06` 与 `histology-H01`；
+两种轨道骨架不同，照本轨道那份写）。`profile.json` 不再是数值真源；节标题、节小测写法、附录行数、
+图注格式都不再是硬格式。
 
 ```bash
-# 1) 看本轨道的骨架与片段
-open "$SKILL/templates/exemplars/cell-biology-L06/EXPLAINER.template.md"   # 带 {{占位}} 的空骨架
-open "$SKILL/templates/exemplars/cell-biology-L06/snippets.md"             # 8 组可抄片段 + 图注好坏对照
+# 写完看结构事实（默认 warn-only；--strict 才把非 PASS 变成退出码 1）
+python "$SKILL/scripts/check_explainer_coverage.py" "<讲解 md 或 glob>"
 
-# 2) 写完自检（默认 warn-only，只报警不阻断）
-python "$SKILL/scripts/check_explainer_form.py" "<讲解 md>" \
-       --profile "$SKILL/templates/exemplars/cell-biology-L06/profile.json"
+# 行文审稿提示（只读，永远 exit 0，不判分）
+python "$SKILL/scripts/prose_review.py" "<讲解 md 或 glob>"
 ```
 
-- **`profile.json` 是数值的唯一真源**：字/页、每节字数、每节图数、每节题数、附录下限、
-  图注必须带 `（S## p##）`、时间码上限、四件套附录。文字规则见
-  [`references/03-explainer.md`](references/03-explainer.md)；两者冲突时**以 profile + 实测为准**，
-  并把结论回写 03-explainer.md。
-- **检查器只负责如实计数，阈值归 profile**：节标题形态（`section_title_pattern`）、节小测标记
-  （`per_section_quiz_marker`）、主线节名（`mainline_section`）、Mermaid 后要不要一句话图注
-  （`mainline_caption_after_mermaid`）都从 profile 读；profile 没定义的项输出 `SKIP` 并说明，
-  **不算 PASS**。发现检查器误报，先改检查器与 profile 的咬合，**不要去调低阈值**。
-- **阈值只从已验收成稿的实测推**（下沿取 10 分位、上沿 90 分位），**不从理想值推**。
-  实测与偏差写在各自的 `NOTES.md`。
-- **报警不阻断**是默认策略：`check_explainer_form.py` 永远 exit 0，输出 `PASS / WARN / SKIP`
-  与逐项理由；要卡死才加 `--strict`。**但 SKIP 必须写理由**，未执行不等于通过。
-- **模板不是排版模板**，是内容规格：节怎么分、每页讲多少、图插在哪、题挂在哪、文末放什么。
-  HTML 版式仍走 §1 的冻结 DOM 契约，**不要拿模板去改 CSS/JS**。
-
-新增 exemplar 的流程见 [`templates/_template-spec.md`](templates/_template-spec.md)：
-先跑检查器看差距 → 只补该学科确实不同的阈值 → 写 `NOTES.md` 记录偏差与理由 → 升 `version`。
+- **检查器只报它真查到的**：文件可读、有 frontmatter/标题/节、每张图的图注带 `S##` 来源、每道题的
+  （除英文作答训练外）答案与来源、四件套附录存在（综合自测卷/英文作答训练/术语对照/速查表/相关链接；
+  术语对照等一下文中再核）。**页覆盖只作报告，不是合格线**（过渡页、空白页本来可能不引）。
+- **文风不机检**：字数/节长/段长/开头词/术语括号/每节题数/模板句、句长变异都不再由检查器给分数；
+  `prose_review.py` 只把可疑处（导语与图后段重合、读图段偏短或没有判断、高频开头词、超长段）列出来。
+- **`check_explainer_form.py` 已退役**（旧阈值检查器，保留文件以兼容旧命令，不要再作为门槛引用）。
+- **模板不是排版模板**，是写法与骨架示例；HTML 版式仍走 §1 的冻结 DOM 契约，**不要拿模板去改 CSS/JS**。
 
 ## 2. 考题（L4）：一份题源 → 三种产物
 
@@ -157,7 +147,8 @@ python "$SKILL/scripts/check_all.py" --vault "<vault root>" \
 
 6 行汇总（给 `--explainer-md` 时多一行 `explainer-form`），其中 **5 行查的是 better 的产物**
 （`manifest` / `vault-profile` / `note-frontmatter` / 复用的 `vault-links` 与 `note-structure`），
-本 skill 自己出 `html-assets` 与 `explainer-form` 两行。
+本 skill 自己出 `html-assets` 与 `explainer-form` 两行。`explainer-form` 这一行现在调用的是
+`check_explainer_coverage.py`（结构合同，不再有阈值警告）；`prose_review.py` 不进总门，单独跑、仅供人读。
 
 > ⚠️ **题库规则不在总门里。** `check_all.py` 没有 `quiz` 行，`check_quiz_rules.py` 必须
 > **单独跑**。这是已知缺口（见 `docs/PLAN.md` §14），别把「总门 PASS」当成「题库合规」。
@@ -238,13 +229,15 @@ python "$SKILL/scripts/check_all.py" --vault "<vault root>" \
 | `scripts/check_html_assets.py` | 校验讲解 HTML（占位残留 / 图数 / assets 双向差集 / 答案一致 / 宽度 / 体积） |
 | `scripts/check_quiz_rules.py` | 六条出题规则（四级严重度：ERROR / WARN / N-A / SKIP） |
 | `scripts/check_all.py` | 质量门总入口，6–7 行汇总表；讲解体例按稿件轨道自动选 exemplar |
-| `scripts/check_explainer_form.py` | 讲解体例检查：读 profile 的节标题正则/节小测标记/主线节/Mermaid 图注要求，核结构·密度·配图·题目·附录（默认 warn-only） |
+| `scripts/check_explainer_coverage.py` | 讲解结构合同检查（元数据/标题/节/页覆盖报告/图注来源/题目答案与来源/附录存在）；不评文风、无阈值、默认 warn-only |
+| `scripts/prose_review.py` | 讲解行文审稿提示（导语与读图段重合、读图段可能只描述图面、段首重复、超长段）；只读、永远 exit 0、无分数 |
+| `scripts/check_explainer_form.py` | 已退役的旧阈值检查器（保留以兼容旧命令；不进入新流程） |
 | `scripts/check_builder_alignment.py` | 用 AST 比对构建器与校验器的常量集，防漂移 |
 | `scripts/check_doc_paths.py` | 审计文档引用的路径是否真实存在 |
 | `templates/explainer.html` | 单文件 HTML 模板（CSS/JS 逐字继承自已验证产物） |
-| `templates/_template-spec.md` | 模板库说明：目录约定、两种用法、新增 exemplar 六步、阈值四条纪律 |
-| `templates/exemplars/histology-H01/` | 组织学 exemplar：`profile.json`（数值真源）/`snippets.md`/`EXPLAINER.template.md`/`NOTES.md`（实测与偏差） |
-| `templates/exemplars/cell-biology-L06/` | 细胞生物学 exemplar：同上四件；主线节是表格式考核定位，节小测写 `### 随堂小测：N 题` |
+| `templates/_template-spec.md` | 范例库说明：目录约定、两种用法、新增 exemplar 流程（写法范例，不设数值合格线） |
+| `templates/exemplars/histology-H01/` | 组织学 exemplar：`profile.json`（轨道卡）/`snippets.md`/`EXPLAINER.template.md`/`NOTES.md`（修订记录与量级） |
+| `templates/exemplars/cell-biology-L06/` | 细胞生物学 exemplar：同上四件 |
 
 **前半程的交付物**（采集 adapter、画像、manifest、笔记生成脚本、笔记模板、笔记校验器，
 以及笔记规范与采集契约两份长文档）在 `~/.dsh/skills/better-awesome-sjtu-canvas-ppt`。

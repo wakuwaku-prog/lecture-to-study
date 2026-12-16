@@ -1,159 +1,28 @@
 {
   "profile_id": "histology-H01",
-  "version": "1.0.0",
-  "created": "2026-12-01",
-  "applies_to": {
-    "track": "histology",
-    "note_type": "explainer",
-    "track_topic_field": "histology_topic",
-    "scope_note": "组织学 H## 全课讲解。细胞生物学 L## 需先按同一方法另立 exemplar（建议 L11 定稿后再立），复用本 profile 的阈值语义、替换学科特有项目与页图规则。"
+  "track": "组织学 H##",
+  "note_type": "explainer",
+  "exemplar": "H01 上皮组织 Epithelial tissue",
+  "version": "2.0.0",
+  "status": "format-example-index",
+  "what_this_is": "轨道卡：本轨道范例的索引与常用形状（写法示例）。不是数值真源，也没有合格线。2026-12-16 起所有阈值已废弃；检查器只核结构合同（check_explainer_coverage.py），文风由人读与 prose_review.py 提示。",
+  "read_first": [
+    "references/03-explainer.md §0–§1（写作指南与坏法）",
+    "templates/exemplars/histology-H01/EXPLAINER.template.md（骨架）",
+    "templates/exemplars/histology-H01/snippets.md（可抄片段）",
+    "templates/exemplars/histology-H01/NOTES.md（修订记录与量级参考）"
+  ],
+  "common_shape": {
+    "opening": "frontmatter → 术语表 → ## 本讲知识主线（Mermaid 主线图 + 一句话图注）或 考核定位节",
+    "body": "按组织层次/主题分节（如 8 节）；读图从低倍定位进入高倍确认，交代切面、染色、标志与易混结构判别；每节末 **随堂小测**（加粗标记亦可换成三级标题）",
+    "ending": "## 中文总结 → ## 综合自测卷 → ## 英中术语对照 → ## 速查表 → ## 待核实 → ## 相关链接（英文作答训练可选）",
+    "note": "以上是常见形态，不是硬格式；H 轨与 L 轨的骨架本来就不同，按本轨道 exemplar 写即可（见 references/03-explainer.md §1.9）。"
   },
-  "derived_from": {
-    "md": "02 组织学/H01 上皮组织/H01 — 全课讲解 上皮组织 Epithelial tissue.md",
-    "bytes": 43511,
-    "lines": 603,
-    "pages": 54,
-    "chars_han": 9531,
-    "images": 24,
-    "quiz_items": 32,
-    "timestamps": 54,
-    "sections": 8
-  },
-  "policy": {
-    "mode": "warn-only",
-    "rationale": "2026-12-01 用户决定：检查器只报警、不硬阻断，避免新人协作者被 CI 挡住；--strict 供维护者本地使用。",
-    "levels": {
-      "PASS": "达到 profile 下限",
-      "WARN": "低于推荐值或缺失理想项，不阻断，但必须在交付报告里列出",
-      "SKIP": "该课不适用（例如页面无对应内容），需在报告中说明理由"
-    }
-  },
-  "structure": {
-    "frontmatter_fields": [
-      "note_type",
-      "course_code",
-      "histology_topic",
-      "status",
-      "source",
-      "date",
-      "paired_note",
-      "slide_overview",
-      "source_slides",
-      "class_note",
-      "html_subtitle",
-      "html_meta",
-      "chip_ref",
-      "tags"
-    ],
-    "required_callouts": [
-      {
-        "id": "abstract",
-        "marker": "[!abstract]",
-        "must_contain": ["证据口径"],
-        "purpose": "说明怎么用这份稿、配套文件、证据口径（课件为准、课堂转写如何标、课件外内容如何标）"
-      },
-      {
-        "id": "key_takeaway",
-        "marker": "[!important]",
-        "must_contain": ["一句话"],
-        "purpose": "一句话口诀 + 一两句解释，可背诵"
-      },
-      {
-        "id": "evidence_boundary",
-        "marker": "[!warning]",
-        "must_contain": ["证据边界"],
-        "purpose": "上课时间与两节分工、转写质量、未覆盖页"
-      }
-    ],
-    "mainline_section": "本讲知识主线",
-    "mainline_requires": ["mermaid", "图注一句话", "与本讲主线一致的两段正文"],
-    "section_title_pattern": "^## [一二三四五六七八九十]+、.+（p\\d+.*?p\\d+）$",
-    "section_min": 4,
-    "section_max": 10,
-    "per_section_subheading": "### ",
-    "per_section_quiz_marker": "**随堂小测**",
-    "required_appendices": [
-      "综合自测卷",
-      "英中术语对照",
-      "速查表",
-      "待核实",
-      "相关链接"
-    ]
-  },
-  "density": {
-    "chars_per_page": {"min": 120, "ideal": 176, "warn_above": 260, "measured": 176},
-    "section_chars": {"min": 400, "ideal": [600, 1500], "warn_above": 1600, "measured_range": [338, 1438]},
-    "pages_per_section": {"min": 3, "max": 12, "measured_range": [3, 10]},
-    "reading_route": {
-      "required": false,
-      "where": "第一节与各类型小节的首段",
-      "expect_keywords": ["低倍", "高倍", "先", "再"],
-      "note": "组织学读图必须写出低倍定位→高倍确认的路径；不设独立章节，避免与知识主线重复"
-    }
-  },
-  "images": {
-    "total_per_page": {"min": 0.25, "ideal": 0.44, "measured": 0.44},
-    "per_section": {"min": 2, "ideal": 3, "max": 6},
-    "total_min": 12,
-    "width_px": [700, 800],
-    "caption_required_source": true,
-    "caption_pattern": "^\\*p\\d+.*[（(]S\\d+.*[）)]\\*$",
-    "caption_rules": [
-      "写明「看哪一部分 + 判据」，不复述标题",
-      "末尾给来源（S## p##），课堂抽帧再加节次与时间",
-      "表格内图注把 | 写成 \\|"
-    ],
-    "selection_rules": [
-      "一张图能证明一句话才插；纯文字页、封面、重复图不插",
-      "优先光镜/电镜判读图、带标注示意图、数据图",
-      "每节至少 1 张「能指着讲」的图；相邻页同类结构可合并为一张多面板图",
-      "无教师 PDF 时用录像抽帧，页图编号必须与 P## 课件总览一致；缺图标待核实"
-    ],
-    "forbidden": ["只插图不写图注", "图注无来源", "同一页重复插图", "把课件原图当装饰拼贴"]
-  },
-  "quiz": {
-    "per_section": {"min": 2, "max": 5, "ideal": 3, "measured_range": [1, 3]},
-    "comprehensive": {"min": 12, "max": 14, "ideal": 12, "measured": 12},
-    "total_min": 24,
-    "answer_format": "**n.** 题干 + - (A)…(D) + > [!success]- 答案与解析 + > **答案 X。** 解析（S## p##；S## 节次 时间）",
-    "explanation_requires_source": true,
-    "explanation_source_pattern": "S\\d+\\s*p\\d+|S\\d+\\s*第\\s*\\d+\\s*节",
-    "no_answer_hint": "选项不出现「以上都对/以上都不对」，不为凑题型重复出题"
-  },
-  "evidence": {
-    "markers": [
-      "课堂转写（S## …）",
-      "[我的推断]",
-      "[背景补充，非课件原文]",
-      "待核实",
-      "[方法判读]",
-      "[教材扩充]"
-    ],
-    "allowed_whitelist": true,
-    "timestamps": {
-      "per_section_warn_above": 16,
-      "ideal_per_section": 2,
-      "total_measured": 54,
-      "note": "16 是 H01 实测上沿（第一节 16 处），作为历史成稿的天花板；新讲次目标每节 ≤4 处，时间码只保留在课堂补充、小测解析与待核实处，连续叙述用「这一页」指代。"
-    },
-    "source_refs": {
-      "must_cite": ["课件页序 S## p##", "课堂节次 S## 第 n 节"],
-      "page_order": "PDF 阅读器页序；录像重建时与 P## 索引一致"
-    }
-  },
-  "appendices": {
-    "glossary": {"min_rows": 12, "ideal_rows": 17, "columns": ["English", "中文", "备注"], "measured_rows": 17},
-    "cheatsheet": {"min_rows": 8, "ideal_rows": 10, "columns": ["想判断", "看什么"], "measured_rows": 10},
-    "pending": {"min_items": 3, "format": "- [ ] …", "measured_items": 5, "rule": "只登记真实不确定项（单位讹误、页码冲突、拼写、未上映页），不写套话"},
-    "related_links": {"min_items": 4, "ideal_items": 6, "measured_items": 4, "required_targets": ["正式笔记", "课件总览", "题库"]}
-  },
-  "html": {
-    "builder": "90 工具与模板/讲解构建/md2lecture_html.py",
-    "expected_report": ["sections", "imgs", "quiz", "paper"],
-    "rules": [
-      "md 为唯一真源，改 md 后必须重跑构建",
-      "不要在 HTML 里手改内容",
-      "构建后核对四项数值与 md 一致"
-    ]
+  "quantities_note": "实测量级（非门槛）：H01 约 189 汉字/页、25 图、8 节、33 题；量级只用于防退化（整节无图、读图段仅一句），不作合格线。",
+  "related": {
+    "guide": "references/03-explainer.md",
+    "format_spec": "templates/_template-spec.md",
+    "contract_checker": "scripts/check_explainer_coverage.py",
+    "prose_hints": "scripts/prose_review.py"
   }
 }

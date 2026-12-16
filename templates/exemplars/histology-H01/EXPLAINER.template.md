@@ -1,7 +1,8 @@
 <!--
 用法：本文件是「讲解稿骨架」，不是成品。复制后把 {{…}} 全部替换，并删除所有 <!-- 注释 -->。
-体例来源：templates/exemplars/histology-H01（profile.json + snippets.md）。
-交付前运行：python scripts/check_explainer_form.py <本文件> --profile templates/exemplars/histology-H01/profile.json
+体例来源：templates/exemplars/histology-H01（profile.json 轨道卡 + snippets.md）；写作原则见 references/03-explainer.md §0–§1。
+写完自检（只核结构合同，不评文风）：python scripts/check_explainer_coverage.py <本文件>
+审稿提示（只读、不判分）：python scripts/prose_review.py <本文件>
 -->
 ---
 note_type: explainer

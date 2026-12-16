@@ -141,3 +141,8 @@ scripts/check_doc_paths.py          审计文档引用路径是否真实存在
 
 端到端试点用的是**真实课件与课堂内容**（未公开课件），存放在 better skill 的文档目录里。
 若任一仓库转为 public，请先确认有权公开这些材料。
+
+## 版本与旧版归档
+
+- 当前版：`main` 的 `c7154e5`（写作指南 + 结构合同检查 `check_explainer_coverage.py` + 审稿提示 `prose_review.py`，旧阈值检查器退役）。
+- 旧版（模板库 v1.2.1 / 阈值检查器时代）归档在 tag **`v1.2.1-legacy`**（指向 `195dca2`）。取回方式与归档范围见 [`docs/ARCHIVE.md`](docs/ARCHIVE.md)。

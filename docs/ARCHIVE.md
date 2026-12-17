@@ -3,7 +3,7 @@
 ## 当前版（main）
 
 - **c7154e5（2026-12-17）** `rework(explainer): 写作指南 + 结构合同 + 审稿提示，退役阈值检查器`
-- 讲解层改为：`references/03-explainer.md` 的 §0–§1 是写作指南（原理、失败模式、例子）；结构事实由 `scripts/check_explainer_coverage.py` 检查（元数据 / 标题 / 节 / 页覆盖报告 / 图注来源 / 题目答案与来源 / 附录存在，**只核结构合同，不打分**）；`scripts/prose_review.py` 只给审稿提示（只读、恒 exit 0、不判分）。
+- 讲解层改为：`references/03-explainer.md` 的 §0–§1 是写作指南（原理、失败模式、例子）；结构事实由 `scripts/check_explainer_coverage.py` 检查（元数据 / 标题 / 节 / 页图覆盖 ≥70%（2026-12-17 起硬约定，缺页写 `excluded_pages`）/ 页覆盖报告 / 图注来源 / 题目答案与来源 / 附录存在，**只核结构合同，不打分**）；`scripts/prose_review.py` 只给审稿提示（只读、恒 exit 0、不判分）。
 - `scripts/check_all.py` 的 explainer 行改调 `check_explainer_coverage.py`；`templates/exemplars/*/profile.json` 由阈值表改为「轨道卡」；`scripts/check_explainer_form.py` 标记**退役**，保留文件只为兼容旧命令，不再作为门槛引用。
 - 附带新增 `scripts/check_quiz_coverage.py`（题库覆盖报告）。
 

@@ -1,7 +1,7 @@
 <!--
 用法：本文件是「细胞生物学讲解稿骨架」，不是成品。复制后把 {{…}} 全部替换，并按本讲实际增删小节；删掉本段与文中各处方括号注释行。
 体例来源：templates/exemplars/cell-biology-L06（profile.json 轨道卡 + snippets.md），蓝本为 L06 蛋白质分选讲解稿；写作原则见 references/03-explainer.md §0–§1。
-写完自检（只核结构合同，不评文风）：python scripts/check_explainer_coverage.py <本文件>
+写完自检（结构合同 + 页图覆盖 ≥70%，不评文风）：python scripts/check_explainer_coverage.py <本文件>
 审稿提示（只读、不判分）：python scripts/prose_review.py <本文件>
 常见顺序（可按内容调整）：① frontmatter ② 标题 + 怎么用 ③ 本讲在考卷上的位置 ④ 编号教学节 ×N ⑤ 综合自测卷 ⑥ 英文作答训练 ⑦ 英中术语对照 ⑧ 速查表 / 待核实 / 相关链接
 -->

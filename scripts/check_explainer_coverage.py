@@ -5,9 +5,14 @@
   1. 文件可读，有 frontmatter；有 H1 标题；有 `##` 节。
   2. 页覆盖：若同目录有 P## 课件总览，报告课件页被正文引用的比例与未引页。
      只是一份事实报告（空白页、过渡页本来可能不引），不补、不扣分。
-  3. 图注来源：每个 `![[…]]` 图片后面紧跟的图注须带来源编号（S##）。
-  4. 题目：每道 `**N.**` 题后面须有答案（`答案`）与来源（S##）。
-  5. 附录存在：综合自测卷 / 英文作答训练 / 英中术语对照 / 速查表 / 相关链接。
+  3. 页图覆盖（硬约定）：去重后嵌入的课件页图 `资料/页图/pNN.(jpg|jpeg|png|webp)`
+     页数 ÷ 课件总页数（扣除 frontmatter `excluded_pages` 注明的空白/黑帧/占位页）
+     须 ≥ `explainer.minPageImageCoverage`（库画像默认 0.70；可用 `--min-image-coverage` 覆盖）。
+     分母优先取同目录 P## 页表的页数，其次 frontmatter `source_pages` / `page_total`，
+     最后取 `资料/页图/` 中的页图文件数。
+  4. 图注来源：每个 `![[…]]` 图片后面紧跟的图注须带来源编号（S##）。
+  5. 题目：每道 `**N.**` 题后面须有答案（`答案`）与来源（S##）。
+  6. 附录存在：综合自测卷 / 英文作答训练 / 英中术语对照 / 速查表 / 相关链接。
      存在即可，不卡行数、列名、题型或格式；「待核实」不是必选项。
 
 不检查：字数/节长/段长阈值、句式与开头词、术语首现括号、每节小测数量、
@@ -27,6 +32,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -37,6 +43,9 @@ IMG_RE = re.compile(r"!\[\[([^\]]+?)\]\]")
 QUIZ_ITEM_RE = re.compile(r"^\*\*(\d+)\.\*\*\s*(.+)$")
 PAGE_REF_RE = re.compile(r"(?<![A-Za-z0-9])p(\d{1,3})(?![0-9])")
 PAGE_ROW_RE = re.compile(r"^\|\s*[pP]?(\d{1,3})\s*\|")
+PAGE_IMG_RE = re.compile(r"资料[/\\]页图[/\\]p(\d{1,3})\.(?:jpe?g|png|webp)", re.I)
+PAGE_IMG_NAME_RE = re.compile(r"^[pP](\d{1,3})\.(?:jpe?g|png|webp)$", re.I)
+DEFAULT_MIN_IMAGE_COVERAGE = 0.70
 WIKILINK_RE = re.compile(r"\[\[([^\]]+?)\]\]")
 TS_RE = re.compile(r"(?<![\d:])\d{1,2}:\d{2}(?![\d:])")
 SOURCE_RE = re.compile(r"S\d+")
@@ -63,12 +72,57 @@ def parse_frontmatter(text: str):
     for i in range(1, min(len(lines), 200)):
         if lines[i].strip() == "---":
             fields = {}
+            cur_key = None
             for raw in lines[1:i]:
                 m = re.match(r"^([A-Za-z_][\w-]*)\s*:\s*(.*)$", raw)
                 if m:
-                    fields[m.group(1)] = m.group(2).strip().strip('"')
+                    cur_key = m.group(1)
+                    fields[cur_key] = m.group(2).strip().strip('"')
+                    continue
+                if cur_key and re.match(r"^\s*-\s*\S+", raw):
+                    item = raw.split("-", 1)[1].strip().strip('"\'')
+                    fields[cur_key] = (fields[cur_key] + ", " + item) if fields[cur_key] else item
             return fields, i + 1, i + 1
     return None, 0, 0
+
+
+def find_profile(start: Path):
+    """从讲解 md 所在目录向上找库级画像（_scripts/vault-profile.json 或 vault-profile.json）。"""
+    try:
+        cur = start.resolve()
+    except Exception:
+        return None
+    for parent in (cur.parent, *cur.parents):
+        for cand in (parent / "_scripts" / "vault-profile.json", parent / "vault-profile.json"):
+            if cand.is_file():
+                try:
+                    data = json.loads(cand.read_text(encoding="utf-8"))
+                    return data if isinstance(data, dict) else None
+                except Exception:
+                    return None
+    return None
+
+
+def min_cov_from_profile(profile_data, default: float = DEFAULT_MIN_IMAGE_COVERAGE) -> float:
+    if isinstance(profile_data, dict):
+        v = (profile_data.get("explainer") or {}).get("minPageImageCoverage")
+        if isinstance(v, (int, float)) and 0 <= float(v) <= 1:
+            return float(v)
+    return default
+
+
+def parse_excluded_pages(fm, total: int) -> list[int]:
+    """读取 frontmatter 的 excluded_pages（`[12, 31]` 或 `12, 31` 或 `12 31`）。"""
+    if not isinstance(fm, dict):
+        return []
+    raw = fm.get("excluded_pages") or fm.get("excludedPages") or ""
+    if isinstance(raw, (list, tuple)):
+        nums = [int(x) for x in raw if str(x).strip().isdigit()]
+    else:
+        nums = [int(x) for x in re.findall(r"\d{1,3}", str(raw))]
+    if total > 0:
+        nums = [n for n in nums if 1 <= n <= total]
+    return sorted(set(nums))
 
 
 def mask_code(text: str) -> str:
@@ -179,6 +233,36 @@ def parse_doc(path: Path) -> dict:
         pages_known = sorted(set(pages_known))
     missing_pages = [p for p in pages_known if p not in set(pages_cited)] if pages_known else []
 
+    # ---------------- 页图覆盖（去重课件页图 / 课件总页数） ----------------
+    page_img_pages = sorted({
+        int(m.group(1)) for im in images
+        for m in [PAGE_IMG_RE.search(im["target"])] if m
+    })
+    page_img_files = []
+    box = path.parent / "资料" / "页图"
+    if box.is_dir():
+        for f in box.iterdir():
+            m = PAGE_IMG_NAME_RE.match(f.name)
+            if m:
+                page_img_files.append(int(m.group(1)))
+    page_img_files = sorted(set(page_img_files))
+    page_total = 0
+    if pages_known:
+        page_total = max(pages_known)
+    else:
+        if pm := (fm or {}):
+            for key in ("source_pages", "page_total", "total_pages"):
+                if pm.get(key):
+                    nums = [int(x) for x in re.findall(r"\d+", str(pm.get(key)))]
+                    if nums:
+                        page_total = max(nums)
+                        break
+        if page_total == 0 and page_img_files:
+            page_total = max(page_img_files)
+    excluded_pages = parse_excluded_pages(fm, page_total)
+    if page_total > 0:
+        page_img_pages = [p for p in page_img_pages if 1 <= p <= page_total]
+
     # ---------------- appendices ----------------
     appendix_found = {}
     all_heading_texts = [h["text"].lower() for h in headings]
@@ -190,12 +274,27 @@ def parse_doc(path: Path) -> dict:
         "sections": sections, "subheads": subheads, "images": images, "items": items,
         "pages_cited": pages_cited, "pages_known": pages_known, "overview": str(overview) if overview else None,
         "missing_pages": missing_pages, "appendix_found": appendix_found,
+        "page_images_embedded": page_img_pages, "page_total": page_total,
+        "excluded_pages": excluded_pages, "page_img_files": page_img_files,
         "timestamps": len(TS_RE.findall(body)), "wikilinks": len(WIKILINK_RE.findall(text)),
         "text_chars": len(body), "lines": len(text.splitlines()), "parse_error": None,
     }
 
 
-def check(doc: dict) -> list[dict]:
+def page_image_stats(doc: dict) -> dict:
+    """页图覆盖统计：去重嵌入页数 / (课件总页数 − 注明排除页)。"""
+    total = int(doc.get("page_total") or 0)
+    embedded_all = sorted(set(doc.get("page_images_embedded") or []))
+    excluded = [p for p in (doc.get("excluded_pages") or []) if 1 <= p <= total] if total else []
+    effective = max(total - len(set(excluded)), 0)
+    embedded = [p for p in embedded_all if 1 <= p <= total and p not in set(excluded)] if total else embedded_all
+    cov = (len(embedded) / effective) if effective > 0 else None
+    missing = [p for p in range(1, total + 1) if p not in set(embedded) and p not in set(excluded)] if total > 0 else []
+    return {"total": total, "embedded": len(embedded), "pages": embedded,
+            "excluded": excluded, "effective": effective, "coverage": cov, "missing": missing}
+
+
+def check(doc: dict, min_image_coverage: float = DEFAULT_MIN_IMAGE_COVERAGE) -> list[dict]:
     rows = []
 
     def add(block, status, detail):
@@ -237,6 +336,28 @@ def check(doc: dict) -> list[dict]:
         add("页覆盖", "PASS", detail)
     else:
         add("页覆盖", "SKIP", "同目录未找到 P## 课件总览（或没有 p## 表行），未计算页覆盖")
+
+    # 2b. 页图覆盖（硬约定）
+    stats = page_image_stats(doc)
+    if stats["total"] <= 0:
+        add("页图覆盖", "SKIP", "未找到课件页数（P## 页表 / frontmatter 页数 / 资料/页图/），未计算页图覆盖")
+    elif stats["effective"] <= 0:
+        add("页图覆盖", "SKIP", "课件页全部被 excluded_pages 排除，无法计算页图覆盖")
+    else:
+        need = math.ceil(min_image_coverage * stats["effective"] - 1e-9)
+        detail = "嵌入 %d/%d 页 = %.1f%%，要求 ≥%d%%（至少 %d 页）" % (
+            stats["embedded"], stats["effective"], stats["coverage"] * 100,
+            round(min_image_coverage * 100), need)
+        if stats["excluded"]:
+            detail += "；已排除 %d 页（p%s）" % (
+                len(stats["excluded"]), "、p".join(str(p) for p in stats["excluded"][:12]))
+        if stats["embedded"] < need:
+            miss = "、".join("p%d" % p for p in stats["missing"][:12])
+            more = " 等" if len(stats["missing"]) > 12 else ""
+            add("页图覆盖", "FAIL", detail + "；还缺 %d 页%s" % (
+                need - stats["embedded"], ("；未嵌：" + miss + more) if miss else ""))
+        else:
+            add("页图覆盖", "PASS", detail)
 
     # 3. 图注来源
     imgs = doc["images"]
@@ -288,6 +409,7 @@ def measured(doc: dict) -> dict:
     items = [it for it in doc["items"] if not it.get("drill")]
     per = sum(1 for it in items if not it["comprehensive"])
     comp = len(items) - per
+    pstats = page_image_stats(doc)
     return {
         "sections": len(doc["sections"]), "images": len(doc["images"]),
         "quiz_items": len(items), "quiz_per_section": per, "quiz_comprehensive": comp,
@@ -295,16 +417,25 @@ def measured(doc: dict) -> dict:
         "pages_cited": doc["pages_cited"], "pages_known": doc["pages_known"],
         "missing_pages": doc["missing_pages"], "timestamps": doc["timestamps"],
         "wikilinks": doc["wikilinks"], "chars": doc["text_chars"], "lines": doc["lines"],
+        "page_images_embedded": pstats["embedded"], "page_total": pstats["total"],
+        "page_images_excluded": len(pstats["excluded"]), "page_images_effective": pstats["effective"],
+        "page_image_coverage": pstats["coverage"],
+        "page_images_missing": pstats["missing"],
     }
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="讲解 md 结构合同检查（不评价文风；默认 warn-only）")
     ap.add_argument("paths", nargs="+")
-    ap.add_argument("--profile", default=None, help="忽略：只为兼容旧命令保留（阈值已废弃）")
+    ap.add_argument("--profile", default=None,
+                    help="可选：读取其中 explainer.minPageImageCoverage 的画像文件（省略时向上查找 _scripts/vault-profile.json）")
+    ap.add_argument("--min-image-coverage", type=float, default=None,
+                    help="页图覆盖率下限 0–1（默认读库画像 explainer.minPageImageCoverage，缺省 0.70）")
     ap.add_argument("--strict", action="store_true", help="WARN/ERROR 也算失败（退出码 1）")
     ap.add_argument("--json", action="store_true", help="输出机器可读 JSON")
     args = ap.parse_args()
+    if args.min_image_coverage is not None and not (0 <= args.min_image_coverage <= 1):
+        ap.error("--min-image-coverage 须在 0–1 之间")
 
     files: list[Path] = []
     for p in args.paths:
@@ -323,8 +454,21 @@ def main() -> int:
                    "sections": [], "subheads": [], "images": [], "items": [],
                    "pages_cited": [], "pages_known": [], "overview": None, "missing_pages": [],
                    "appendix_found": {k: False for k, _ in APPENDIX_KEYS}, "timestamps": 0,
-                   "wikilinks": 0, "text_chars": 0, "lines": 0}
-        rows = check(doc)
+                   "wikilinks": 0, "text_chars": 0, "lines": 0,
+                   "page_images_embedded": [], "page_total": 0, "excluded_pages": [], "page_img_files": []}
+        if args.min_image_coverage is not None:
+            min_cov = args.min_image_coverage
+        else:
+            prof_data = None
+            if args.profile and Path(args.profile).is_file():
+                try:
+                    prof_data = json.loads(Path(args.profile).read_text(encoding="utf-8"))
+                except Exception:
+                    prof_data = None
+            if prof_data is None:
+                prof_data = find_profile(f)
+            min_cov = min_cov_from_profile(prof_data)
+        rows = check(doc, min_cov)
         statuses = {r["status"] for r in rows}
         st = "FAIL" if "FAIL" in statuses else ("WARN" if "WARN" in statuses else "PASS")
         worst = "FAIL" if st == "FAIL" else ("WARN" if st == "WARN" or worst == "WARN" else worst)
@@ -337,16 +481,19 @@ def main() -> int:
             m = r["measured"]
             print(f"\n=== {Path(r['file']).name}  [{r['status']}]")
             pc = ("%d/%d" % (len(m["pages_known"]) - len(m["missing_pages"]), len(m["pages_known"]))) if m["pages_known"] else "未统计"
+            ic = ("%d/%d=%.1f%%" % (m["page_images_embedded"], m["page_images_effective"],
+                                     (m["page_image_coverage"] or 0) * 100)) if m["page_total"] else "未统计"
             print(f"    节 {m['sections']} · 图 {m['images']} · 题 {m['quiz_items']}"
                   f"（随堂 {m['quiz_per_section']} + 综合 {m['quiz_comprehensive']} + 英文作答 {m['drills']}）"
-                  f"· 页覆盖 {pc} · 时间码 {m['timestamps']}")
+                  f"· 页覆盖 {pc} · 页图 {ic} · 时间码 {m['timestamps']}")
             for row in r["rows"]:
                 mark = {"PASS": "OK  ", "WARN": "WARN", "SKIP": "SKIP", "FAIL": "FAIL"}[row["status"]]
                 print(f"  [{mark}] {row['block']:<8} {row['detail']}")
         n_err = sum(1 for r in results for row in r["rows"] if row["status"] == "FAIL")
         n_warn = sum(1 for r in results for row in r["rows"] if row["status"] == "WARN")
-        print("\n说明: 只核结构合同（元数据/标题/节/页覆盖报告/图注来源/题目答案与来源/附录存在）；"
-              "不评价文风与讲解深度，页面覆盖只是报告、不是合格线。文风请另跑 prose_review.py 并人工判断。")
+        print("\n说明: 只核结构合同（元数据/标题/节/页覆盖报告/页图覆盖/图注来源/题目答案与来源/附录存在）；"
+              "页图覆盖是硬约定，低于阈值判 FAIL；页覆盖只是报告。不评价文风与讲解深度，"
+              "文风请另跑 prose_review.py 并人工判断。")
         print(f"检查 {len(results)} 篇讲解，ERROR {n_err}，WARN {n_warn}")
         if n_err:
             print(f"RESULT: FAIL（{n_err} 个 ERROR）")

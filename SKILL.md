@@ -90,11 +90,18 @@ python "$SKILL/scripts/build_explainer_html.py" \
 |---|---|---|
 | 写作指南 | [`references/03-explainer.md`](references/03-explainer.md) §0–§1 | 原则与坏法（问题导向、每张图只解释一次、读图给判断、术语随文、证据边界、允许替代解释）；**无阈值、不判分** |
 | 格式范例 | `templates/exemplars/<轨道>/` | `EXPLAINER.template.md` 骨架、`snippets.md` 可抄片段与图注对照、`NOTES.md` 修订记录、`profile.json` 轨道卡（只留版式提示，不设合格线） |
-| 机器检查 | `scripts/check_explainer_coverage.py`（合同）+ `scripts/prose_review.py`（提示，永远 exit 0，无分数） | 只列客观事实与可疑处，好坏由人读 |
+| 机器检查 | `scripts/check_explainer_coverage.py`（合同）+ `scripts/prose_review.py`（提示，永远 exit 0，无分数） | 只列客观事实与可疑处，好坏由人读；**页图覆盖率 ≥70% 是唯一带数字的硬约定** |
 
 **动笔前先读本轨道 exemplar 的 `EXPLAINER.template.md` 与 `snippets.md`**（`cell-biology-L06` 与 `histology-H01`；
 两种轨道骨架不同，照本轨道那份写）。`profile.json` 不再是数值真源；节标题、节小测写法、附录行数、
 图注格式都不再是硬格式。
+
+**页图覆盖率是硬约定**（不是文风阈值）：去重嵌入的 `资料/页图/pNN.(jpg|jpeg|png|webp)` 页数 ÷ 课件总页数
+须 **≥ 70%**（默认；画像 `explainer.minPageImageCoverage` 可改，CLI `--min-image-coverage` 可临时覆盖）。
+分母取 P## 页表页数 → frontmatter `source_pages`/`page_total` → `资料/页图/` 文件数。黑帧/空白/视频封面等
+没有内容的页写进 frontmatter `excluded_pages: [12, 31]` 从分母扣除。**写正文前先列页图计划**：节 × 页图 ×
+读图点；按节嵌够 ≥70% 再写，不要写完正文再补「关键图」。完整说明见
+[`references/03-explainer.md`](references/03-explainer.md) §1.13。
 
 ```bash
 # 写完看结构事实（默认 warn-only；--strict 才把非 PASS 变成退出码 1）
@@ -106,7 +113,8 @@ python "$SKILL/scripts/prose_review.py" "<讲解 md 或 glob>"
 
 - **检查器只报它真查到的**：文件可读、有 frontmatter/标题/节、每张图的图注带 `S##` 来源、每道题的
   （除英文作答训练外）答案与来源、四件套附录存在（综合自测卷/英文作答训练/术语对照/速查表/相关链接；
-  术语对照等一下文中再核）。**页覆盖只作报告，不是合格线**（过渡页、空白页本来可能不引）。
+  术语对照等一下文中再核）。**页图覆盖低于 70% 判 FAIL**（列出缺页）；**页覆盖（正文引用页码比例）
+  只作报告，不是合格线**（过渡页、空白页本来可能不引；但页图覆盖要嵌够，除非写进 `excluded_pages`）。
 - **文风不机检**：字数/节长/段长/开头词/术语括号/每节题数/模板句、句长变异都不再由检查器给分数；
   `prose_review.py` 只把可疑处（导语与图后段重合、读图段偏短或没有判断、高频开头词、超长段）列出来。
 - **`check_explainer_form.py` 已退役**（旧阈值检查器，保留文件以兼容旧命令，不要再作为门槛引用）。
@@ -229,7 +237,7 @@ python "$SKILL/scripts/check_all.py" --vault "<vault root>" \
 | `scripts/check_html_assets.py` | 校验讲解 HTML（占位残留 / 图数 / assets 双向差集 / 答案一致 / 宽度 / 体积） |
 | `scripts/check_quiz_rules.py` | 六条出题规则（四级严重度：ERROR / WARN / N-A / SKIP） |
 | `scripts/check_all.py` | 质量门总入口，6–7 行汇总表；讲解体例按稿件轨道自动选 exemplar |
-| `scripts/check_explainer_coverage.py` | 讲解结构合同检查（元数据/标题/节/页覆盖报告/图注来源/题目答案与来源/附录存在）；不评文风、无阈值、默认 warn-only |
+| `scripts/check_explainer_coverage.py` | 讲解结构合同检查（元数据/标题/节/页图覆盖 ≥70%（默认，FAIL 级）/页覆盖报告/图注来源/题目答案与来源/附录存在）；不评文风、段落句式；FAIL 计入 ERROR，`--strict` 时退出码 1 |
 | `scripts/prose_review.py` | 讲解行文审稿提示（导语与读图段重合、读图段可能只描述图面、段首重复、超长段）；只读、永远 exit 0、无分数 |
 | `scripts/check_explainer_form.py` | 已退役的旧阈值检查器（保留以兼容旧命令；不进入新流程） |
 | `scripts/check_builder_alignment.py` | 用 AST 比对构建器与校验器的常量集，防漂移 |

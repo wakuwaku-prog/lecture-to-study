@@ -40,7 +40,7 @@
 - 2026-12-10：首版。以 L06 为蓝本、L13 为第二样本，建立旧 `profile.json` 的阈值口径（1.0.0–1.4.0 期间陆续加过 layout、entry、narrative 段）。
 - 2026-12-13：旧口径最后一版 1.4.0（六节拍、讲图四步、关键词表写入规则与检查器）。
 - 2026-12-16：**改版**——去掉全部数值阈值，`profile.json` 改为轨道卡 v2.0.0；检查器变成
-  `scripts/check_explainer_coverage.py`（只核结构合同：元数据、标题、节、图注来源、题目答案与来源、附录存在；页覆盖只报告），
+  `scripts/check_explainer_coverage.py`（只核结构合同：元数据、标题、节、图注来源、题目答案与来源、附录存在；**页图覆盖 ≥70% 为硬约定，不足判 FAIL**；页覆盖只报告），
   新增 `scripts/prose_review.py`（只读审稿提示，不判分，退出码恒 0）；旧 `check_explainer_form.py` 保留为退役件，不再作为门槛。
   模板头、`_template-spec.md`、本文件与 `snippets.md` 同步改为「范例/建议」语气。
 

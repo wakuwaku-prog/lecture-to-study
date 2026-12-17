@@ -356,10 +356,12 @@ def pick_exemplar(md_path):
 
 
 def check_explainer(vault, md_paths, profile, rep_rows, quiet, auto_profile=True):
-    """讲解 md 结构合同检查（check_explainer_coverage.py，默认 warn-only，无阈值、不评文风）。
+    """讲解 md 结构合同检查（check_explainer_coverage.py：结构合同 + 页图覆盖 ≥70%，不评文风）。
 
     2026-12-16 起旧阈值检查器（check_explainer_form.py + profile 阈值）退役；`profile` /
     `auto_profile` 参数只为兼容旧 CLI 保留，不再参与检查（轨道差异由写作指南与 exemplar 承担）。
+    页图覆盖阈值由 check_explainer_coverage.py 从讲解所在库的 _scripts/vault-profile.json
+    （explainer.minPageImageCoverage，缺省 0.70）读取；不足时报告 FAIL 并计入 ERROR。
     `prose_review.py` 是审稿提示，不进总门，需要时单独运行。
     """
     if not md_paths:
@@ -770,10 +772,10 @@ def main(argv=None):
                     help="better-awesome-sjtu-canvas-ppt 的 skill 目录（提供采集 adapter、画像、manifest、gen_notes 与笔记校验器）")
     ap.add_argument("--min-recall", type=int, default=3,
                     help="传给 check_note_structure.py 的 --min-recall")
-    ap.add_argument("--explainer-md", nargs="*", default=None,
-                    help="讲解 md（可多个）；给了才跑 explainer-form 结构合同检查")
-    ap.add_argument("--explainer-profile", default=None,
-                    help="已废弃（兼容旧命令保留，忽略）：结构合同检查不使用 profile 阈值")
+ap.add_argument("--explainer-md", nargs="*", default=None,
+                help="讲解 md（可多个）；给了才跑 explainer-form 结构合同检查（含页图覆盖 ≥70%）")
+ap.add_argument("--explainer-profile", default=None,
+                help="已废弃（兼容旧命令保留，忽略）：页图覆盖阈值自动读库画像 explainer.minPageImageCoverage")
     ap.add_argument("--skip", default="",
                     help="逗号分隔：canvas-ppt,links,structure,frontmatter,"
                          "profile,manifest,html,explainer")

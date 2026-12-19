@@ -139,12 +139,12 @@ python "$SKILL/scripts/gen_quiz_bank.py" --manifest <manifest.json> --out "<work
 | `dsh-ui` 围栏 | 对话里即时判分的卷子（`validate_dsh_ui` 必过） |
 | md 折叠答案 | Obsidian 里「先作答再展开」 |
 
-出题规则见 [`references/04-quiz.md`](references/04-quiz.md)：六条（正确项非最长 / 下标打散不成周期 /
-干扰项非荒谬 / 无措辞暗示 / 同卷不自相矛盾 / 解析指回来源），四级严重度
+出题规则见 [`references/04-quiz.md`](references/04-quiz.md)：七条（正确项非最长 / 下标打散不成周期 /
+干扰项非荒谬 / 无措辞暗示 / 同卷不自相矛盾 / 解析指回来源 / 题干不夹带来源位置），四级严重度
 **error / warn / N-A / SKIP**（`SKIP` 表示该规则应执行而未执行 → 必须使结果非通过）。
 
 > **导入器不执行出题规则。** 实测：一份「正确项下标成规律」的题库照样被 `validateBank`
-> 接受。所以 `check_quiz_rules.py` 是 §7 六条规则的**唯一执行点**，不是锦上添花。
+> 接受。所以 `check_quiz_rules.py` 是 §7 七条规则的**唯一执行点**，不是锦上添花。
 
 ## 3. 质量门（L5）：一条命令
 
@@ -229,13 +229,13 @@ python "$SKILL/scripts/check_all.py" --vault "<vault root>" \
 | `docs/PLAN.md` | 方案全文、证据台账、架构变更史、质量门纪律 |
 | `references/00-pipeline.md` | **跨两个 skill 的**总流水线与层间契约 |
 | `references/03-explainer.md` | 讲解层：**DOM 契约权威**、两套测验形态、踩坑表 |
-| `references/04-quiz.md` | 考题层：四级严重度、六条出题规则、兼容性证据 |
+| `references/04-quiz.md` | 考题层：四级严重度、七条出题规则、兼容性证据 |
 | `references/05-quality-gates.md` | 质量门：CLI、假绿灯三道防线、既有缺陷清单 |
 | `schemas/quiz-bank.schema.json` | 题库契约（严格对齐 v1） |
 | `scripts/build_explainer_html.py` | 讲解源片段 → 单文件 HTML（图片 base64 内嵌） |
 | `scripts/gen_quiz_bank.py` | 题源 → 题库 JSON + `dsh-ui` 围栏 + md 折叠答案（三形态同源） |
 | `scripts/check_html_assets.py` | 校验讲解 HTML（占位残留 / 图数 / assets 双向差集 / 答案一致 / 宽度 / 体积） |
-| `scripts/check_quiz_rules.py` | 六条出题规则（四级严重度：ERROR / WARN / N-A / SKIP） |
+| `scripts/check_quiz_rules.py` | 七条出题规则（四级严重度：ERROR / WARN / N-A / SKIP） |
 | `scripts/check_all.py` | 质量门总入口，6–7 行汇总表；讲解体例按稿件轨道自动选 exemplar |
 | `scripts/check_explainer_coverage.py` | 讲解结构合同检查（元数据/标题/节/页图覆盖 ≥70%（默认，FAIL 级）/页覆盖报告/图注来源/题目答案与来源/附录存在）；不评文风、段落句式；FAIL 计入 ERROR，`--strict` 时退出码 1 |
 | `scripts/prose_review.py` | 讲解行文审稿提示（导语与读图段重合、读图段可能只描述图面、段首重复、超长段）；只读、永远 exit 0、无分数 |

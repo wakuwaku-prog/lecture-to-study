@@ -95,7 +95,7 @@ python "$SKILL/scripts/check_all.py" --vault "$VAULT" \
 
 ```bash
 python "$SKILL/scripts/check_html_assets.py" <讲解.html>   # 占位残留 / 图数 / 宽度 / 体积
-python "$SKILL/scripts/check_quiz_rules.py" <题库.json>    # 六条出题规则
+python "$SKILL/scripts/check_quiz_rules.py" <题库.json>    # 七条出题规则
 ```
 
 ## 质量门的两条纪律
@@ -114,14 +114,14 @@ SKILL.md                     入口：路由 + 铁律 + 讲解/考题/质量门 
 docs/PLAN.md                 方案全文、证据台账、架构变更史、质量门纪律
 references/00-pipeline.md    跨两个 skill 的总图与失败处理
 references/03-explainer.md   讲解层：DOM 契约权威、两套测验形态、踩坑表
-references/04-quiz.md        考题层：四级严重度、六条出题规则、兼容性证据
+references/04-quiz.md        考题层：四级严重度、七条出题规则、兼容性证据
 references/05-quality-gates.md  质量门：CLI、假绿灯三道防线、既有缺陷清单
 schemas/quiz-bank.schema.json   题库契约（严格对齐 v1）
 templates/explainer.html     单文件 HTML 模板（CSS/JS 逐字继承自已验证产物）
 scripts/build_explainer_html.py     讲解源片段 → 单文件 HTML
 scripts/gen_quiz_bank.py            题源 → 题库 JSON + dsh-ui 围栏 + md 折叠答案
 scripts/check_html_assets.py        讲解 HTML 六项校验
-scripts/check_quiz_rules.py         六条出题规则（ERROR / WARN / N-A / SKIP）
+scripts/check_quiz_rules.py         七条出题规则（ERROR / WARN / N-A / SKIP）
 scripts/check_all.py                质量门总入口（跨 two skill 的 6 行汇总）
 scripts/check_builder_alignment.py  用 AST 比对构建器与校验器的常量集，防漂移
 scripts/check_doc_paths.py          审计文档引用路径是否真实存在

@@ -14,11 +14,13 @@
   R4  去掉措辞暗示（正确项不独占「通常/可能/一定/主要/最直接」等限定词）
   R5  同卷不自相矛盾（某题正确项不在别题解析里被排除）
   R6  解析必须指回来源（source.ref / source.pages / 解析里的页码）
+  R7  题干不夹带来源位置（只问学科知识或证据判断；页码/来源编号/课件位置只进解析或 source）
 
 用法：
     python check_quiz_rules.py <bank.json> [<bank2.json> ...]
     python check_quiz_rules.py <bank.json> --json
     python check_quiz_rules.py <bank.json> --rules R1,R2,R6 --strict
+    python check_quiz_rules.py <bank.json> --rules R7
     python check_quiz_rules.py --list-rules
 
 退出码：无违例 → 0；有违例 → 1（--strict 时 warn 也算违例）。
@@ -52,7 +54,7 @@ SEV_NA = "n/a"
 #      （与 gates 层 check_html_assets.py 的 INCOMPLETE → exit 1 语义一致）。
 SEV_SKIP = "skip"
 
-ALL_RULES = ["S", "R1", "R2", "R3", "R4", "R5", "R6"]
+ALL_RULES = ["S", "R1", "R2", "R3", "R4", "R5", "R6", "R7"]
 
 RULE_TITLES = {
     "S": "S  结构前置检查（v1 契约 + 导入器实际校验）",
@@ -62,6 +64,7 @@ RULE_TITLES = {
     "R4": "R4 去掉措辞暗示（正确项不独占限定词）",
     "R5": "R5 同卷不自相矛盾",
     "R6": "R6 解析指回来源",
+    "R7": "R7 题干不夹带来源位置",
 }
 
 # 与 开始刷题.html 的 safeId 完全一致
@@ -812,6 +815,185 @@ def check_r6(q) -> list:
 
 
 # --------------------------------------------------------------------------
+# R7 · 题干不夹带来源位置
+# --------------------------------------------------------------------------
+#
+# 题干要问可迁移的学科知识或证据判断；页码、来源编号、PPT/幻灯片位置是出处，
+# 留给解析和 source。这里只查 prompt，不查选项、解析或 source。
+# 题干也不再把课堂回看、作业/考试安排、教材或笔记当作提问对象：需要课堂
+# 证据时直接问现象、实验对照或结果判读，出处另存 source 与 explanation。
+# 刻意不把裸的 `slide`（keratins slide past…）或 `PAGE`（SDS-PAGE）当来源定位，
+# 也不把 p53、p38 MAPK 等分子名当页码。pNN 形式只在有引文/定位上下文时才命中；
+# 像 “shown on p32”“on p57” 这样带明确页码介词的写法，即使是分子名同形也按定位报出。
+
+_PPT_RE = re.compile(r"(?<![A-Za-z])PPT(?![A-Za-z])|PowerPoint", re.IGNORECASE)
+_SLIDE_SOURCE_RE = re.compile(
+    r"(?i)(?:"
+    r"\b(?:the|this|that|these|those|previous|next|following|preceding|current"
+    r"|lecture|course|class|teacher['’]s|powerpoint)\s+slides?\b"
+    r"|\bslides?['’]s?(?!\w)"
+    r"|\bslides?\s*(?:#\s*)?\d+(?:\s*[-–—~]\s*\d+)?\b"
+    r")"
+)
+_EN_PAGE_SOURCE_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])pages?\b"          # 小写 pages/page，不碰 SDS-PAGE / PAGE
+    r"|\bPages?\s+\d+\b"                   # 句首或专名式 Page 12
+    r"|(?i:\bpp?\.\s*\d{1,3}\b)"           # p.12 / pp. 12
+)
+_ZH_PAGE_SOURCE_RE = re.compile(
+    r"课件|幻灯片|演示文稿|讲义"
+    r"|第\s*(?:\d+|[一二三四五六七八九十百]+)\s*页"
+    r"|(?:页\s*\d+|\d+\s*页|页码)"
+)
+_SOURCE_ID_RE = re.compile(r"\bS\d{2,3}\b")
+_BARE_P_RE = re.compile(r"(?<![A-Za-z0-9_])pp?\d{1,3}(?![A-Za-z0-9_])")
+_PAGE_CUE_BEFORE_RE = re.compile(
+    r"(?i)\b(?:on|in|from|at|to|via|see|after|before|throughout|across|under|by)"
+    r"\s+(?:the\s+)?(?:pp?\.\s*)?$"
+)
+_P_PAIR_AFTER_RE = re.compile(r"\s*(?:and|to|or|[-–—,;/])\s*(?:pp?\.?\s*)?\d{1,3}\b")
+# 蛋白质/磷酸化位点等以 p＋数字书写的常见名称；只用于避免误报，不当页码。
+_P_MOLECULAR_NAMES = {
+    14, 15, 16, 18, 19, 21, 23, 27, 32, 34, 38, 40, 49, 50, 52, 53, 57, 60, 62,
+    65, 70, 73, 85, 90, 95, 100, 105, 107, 110, 120, 130, 150, 160, 180, 190,
+    200, 210, 300, 400, 450, 500,
+}
+_P_AFTER_EN_RE = re.compile(
+    r"\s+(?:states?|shows?|lists?|marks?|says?|notes?|depicts?|illustrates?"
+    r"|describes?|defines?|reports?|places?|gives?|identifies|labels?"
+    r"|estimates?|annotates?|compares?|contrasts?|supports?|claims?|matches?"
+    r"|draws?|presents?|indicates?)\b",
+    re.IGNORECASE,
+)
+_P_BEFORE_EN_RE = re.compile(
+    r"(?i)(?:according\s+to"
+    r"|as\s+(?:shown|drawn|displayed|listed|presented|depicted|described"
+    r"|illustrated|marked|annotated|compared|contrasted|reported)\s+(?:on|in)"
+    r"|(?:shown|drawn|displayed|listed|presented|depicted|described|illustrated"
+    r"|marked|annotated|compared|contrasted|reported|supported|named)"
+    r"\s+(?:on|in|at|by)"
+    r"|(?:sections?|experiments?|diagrams?|tables?|figures?|schematics?"
+    r"|examples?|summary)\s+(?:on|in|from))\s*$"
+)
+_P_BEFORE_ZH_RE = re.compile(r"(?:按|根据|据|参见|见|如|依照)\s*$")
+_P_AFTER_ZH_RE = re.compile(
+    r"\s*(?:所示|所画|所指|所列|所标|所给|列出|展示|显示|指出|报告|标注"
+    r"|定义|说明|总结|给出|点名|描述|支持|符合|对照|对比|示意|总览"
+    r"|切片|磁镊|实验|上[，。；、？?]|中[，。；、？?]"
+    r"|的(?:表|图|示意|总结|总览|切片|磁镊|实验|胃癌|肠上|MDCK|隧道))"
+)
+_EN_SOURCE_OR_TASK_RE = re.compile(
+    r"(?i)("
+    r"\blectur(?:e|es|ed|ing|er)\b"
+    r"|\bclassroom\b"
+    r"|\b(?:teacher|instructor|professor)(?:['’]s|s)?\b"
+    r"|\b(?:courseware|textbooks?|handouts?|reading\s+materials?)\b"
+    r"|\b(?:this|our|your)\s+course\b"
+    r"|\bthe\s+course\b(?!\s+of\b)"
+    r"|\bcourse\s+(?:model|protocol|materials?|notes?|examples?|video|recording|replay|slides?|textbook|handout|figures?|tables?|diagrams?|content)\b"
+    r"|\bclass\s+(?:video|recording|replay|examples?|slides?|notes?|materials?|comparison|discussion|exercise|activity|demonstration|model|protocol|figure|table|image|micrograph|summary|question)\b"
+    r"|\b(?:shown|discussed|presented|covered|described|displayed|mentioned|introduced|used|assigned|included|seen|provided|taught|highlighted|asked|reviewed)\s+in\s+(?:the\s+|our\s+|your\s+)?class(?:room)?\b"
+    r"|\bin\s+class(?:room)?\b(?!\s+(?:of\b|[IVX]+\b))"
+    r"|\b(?:the|this|that|our|your|class|lecture|course|recorded)\s+(?:video|recording|replay)\b"
+    r"|\b(?:in|from|during|after|before)\s+(?:the\s+)?(?:video|recording|replay)\b"
+    r"|\b(?:homework|problem\s+sets?|course\s+syllabus|syllabus|rubrics?|assigned\s+readings?|due\s+dates?|grading\s+(?:policy|criteria)|roll\s+call)\b"
+    r"|\b(?:the|this|our|your)\s+assignment\b"
+    r"|\bassignment\s+(?:page|question|instructions|deadline|due|prompt)\b"
+    r"|\b(?:midterm|mid-term|final)\s+exam(?:ination)?\b"
+    r"|\b(?:quiz|exam)\s+(?:question|prompt|schedule|date|score|grade)\b"
+    r")"
+)
+_EN_DISPLAY_LOCATOR_RE = re.compile(
+    r"(?i)\b(?:tables?|figures?|figs?\.?|boxes?|chapters?|sections?|units?|appendices|appendix|panels?|exhibits?)\s+"
+    r"(?:[A-Z]?\d+(?:[-–—.]\d+)*[A-Za-z]?|[IVXLC]+\b)"
+)
+_ZH_SOURCE_OR_TASK_RE = re.compile(
+    r"课堂|课上|课后|讲课|讲授|讲解|本讲|课程|课件|幻灯片|演示文稿|讲义|教师|老师|助教|教材|课本|"
+    r"笔记|回放|录播|作业|习题|练习册|考勤|点名|平时分|考试安排|评分标准|截止时间|提交时间|"
+    r"(?:图|表)\s*(?:[A-Za-z]?\d+|[一二三四五六七八九十]+)"
+    r"|第\s*(?:\d+|[一二三四五六七八九十百]+)\s*(?:章|节|页)"
+)
+
+
+def find_source_locators(text: str) -> list:
+    """返回题干里的来源定位片段；启发式只查“题干指源”，不评价知识对错。"""
+    if not isinstance(text, str) or not text:
+        return []
+    found: list = []
+    seen: set = set()
+
+    def add(kind: str, surface: str):
+        key = (kind, surface)
+        if key not in seen:
+            seen.add(key)
+            found.append(key)
+
+    for m in _PPT_RE.finditer(text):
+        add("PPT", m.group(0))
+    for m in _SLIDE_SOURCE_RE.finditer(text):
+        add("slides", m.group(0))
+    for m in _EN_PAGE_SOURCE_RE.finditer(text):
+        add("pages", m.group(0))
+    for m in _ZH_PAGE_SOURCE_RE.finditer(text):
+        add("中文页码/课件", m.group(0))
+    for m in _SOURCE_ID_RE.finditer(text):
+        if m.group(0) != "S100":        # S100 是钙结合蛋白家族，不是来源编号
+            add("来源编号", m.group(0))
+    for m in _EN_SOURCE_OR_TASK_RE.finditer(text):
+        add("课程/回看/作业信息", m.group(0))
+    for m in _EN_DISPLAY_LOCATOR_RE.finditer(text):
+        add("表/图/章节定位", m.group(0))
+    for m in _ZH_SOURCE_OR_TASK_RE.finditer(text):
+        add("中文课程/回看/作业或表图定位", m.group(0))
+
+    for m in _BARE_P_RE.finditer(text):
+        p = m.group(0)
+        before, after = text[:m.start()], text[m.end():]
+        digits = int(re.search(r"\d+", p).group(0))
+        # p53、p21、p38 等分子名、p16INK4a、p120-catenin 不当作页码；
+        # pp 永远是 pages 缩写，不享受该豁免。
+        chinese_locator = bool(re.match(r"\s*[右左上下图表页的]", after)) \
+            or bool(re.search(r"[\u3400-\u9fff]\s*$", before))
+        page_cued = bool(_PAGE_CUE_BEFORE_RE.search(before))
+        if p.lower().startswith("p") and digits in _P_MOLECULAR_NAMES \
+                and not chinese_locator and not page_cued:
+            continue
+        if not chinese_locator and re.match(r"(?:[A-Za-z]|[α-ωΑ-Ω]|[-–—/][A-Za-z])", after):
+            continue
+        tail = before[-80:]
+        located = False
+        if _P_AFTER_EN_RE.match(after) or _P_BEFORE_EN_RE.search(tail):
+            located = True
+        elif _PAGE_CUE_BEFORE_RE.search(before) or _P_PAIR_AFTER_RE.match(after):
+            located = True
+        elif re.search(r"(?i)(?:^|[.;:]\s*)on\s*$", tail) \
+                and re.match(r"\s*,\s*\S", after):
+            # 句首 “On p15, which…”；不把 “based on p53, …” 当页码
+            located = not re.search(r"(?i)\b(?:based|dependent|reliant|focused)\s+on\s*$", tail)
+        elif _P_BEFORE_ZH_RE.search(before[-16:]) or _P_AFTER_ZH_RE.match(after):
+            located = True
+        if located:
+            add("pNN 页码", p)
+    return found
+
+
+def check_r7(q) -> list:
+    prompt = q.get("prompt") if isinstance(q.get("prompt"), dict) else {}
+    out: list = []
+    for lang, label in (("en", "英文"), ("zh", "中文")):
+        hits = find_source_locators(_str(prompt.get(lang)))
+        if not hits:
+            continue
+        surface = "、".join(dict.fromkeys(s for _, s in hits))
+        out.append(finding(
+            "R7", SEV_ERROR, q.get("id"),
+            f"{label}题干夹带了来源定位（{surface}）：题干只问学科知识或证据判断；"
+            "页码、来源编号、PPT/幻灯片位置只放进 explanation 或 source",
+        ))
+    return out
+
+
+# --------------------------------------------------------------------------
 # 汇总
 # --------------------------------------------------------------------------
 
@@ -845,6 +1027,10 @@ def check_bank(bank, *, rules=None, similarity: float = 0.85,
         for q in questions:
             if isinstance(q, dict):
                 findings += check_r6(q)
+    if "R7" in rules:
+        for q in questions:
+            if isinstance(q, dict):
+                findings += check_r7(q)
     return findings
 
 

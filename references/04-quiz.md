@@ -128,7 +128,7 @@
 ### 2.6 关键结论：导入器**不**执行出题规则
 
 `validateBank` 只做**结构**校验。实测（见 §9.2）：一份「答案下标 0,1,0,1 成规律」的题库
-**能正常导入**，前端不会拦。所以 §7 的六条规则**必须**由 `check_quiz_rules.py` 强制——
+**能正常导入**，前端不会拦。所以 §7 的七条规则**必须**由 `check_quiz_rules.py` 强制——
 这正是这个脚本存在的理由（详见开头 §0）。
 
 另一条实测结论：`validateBank` 是**白名单**实现（它重建 `out`，只拷已知字段），
@@ -144,6 +144,8 @@
 |---|---|---|---|---|---|---|---|---|
 | `演示题库.json`（8 题，四种题型） | PASS | **FAIL 4e / 3w** | PASS | PASS | PASS | PASS | PASS | 1 |
 | `图片演示题库.json`（4 题，全部含图） | PASS | **N/A 2** | PASS | PASS | PASS | PASS | PASS | 0 |
+
+以上是加入 R7 之前对原有六条的实测记录；R7 是后来追加的题干检查，不改变这份历史对照。
 
 > `图片演示题库.json` 的 R1 是 **`N/A`（规则不适用）**，不是 PASS 也不是 SKIP——4 题里
 > `IMG-001`/`IMG-002` 的选项全是「标签 + 图」，R1 的目的（查文字选项的措辞暗示）在此不适用（见 §7 R1）。
@@ -384,7 +386,7 @@ python "$SKILL/scripts/check_quiz_rules.py" "<vault>/题库/<id>.json"     # 退
 
 ## 7. 出题规则 → 可执行检查（`check_quiz_rules.py`）
 
-六条规则全部来自 `心理与精神健康/AGENTS.md` §7。**每条都能报出具体题目 id**（必要时连选项 id）。
+前六条来自 `心理与精神健康/AGENTS.md` §7；R7 是本 skill 追加的题干检查。**每条都能报出具体题目 id**（必要时连选项 id）。
 
 **四级严重度（`N/A ≠ PASS`、`N/A ≠ SKIP` 是本 skill 的纪律）**：
 
@@ -574,6 +576,17 @@ not  isn't  aren't  rather than  instead of  no longer  incorrect  excluded  wro
 
 页码模式：`课件 p12`、`第 12 页`、`页 12`、`12 页`、`p.12`、`p12`、`page 12`、`slide 12`、`S84`。
 
+### R7 · 题干不夹带来源位置
+
+题干只问学科知识、机制或证据判断；页码、来源编号和“这张 PPT／课件／课堂回看”等定位留在解析、`source` 或课堂记录里。
+例如，把“According to the slide on p4, why is…”改成“Why is…”；“What do the results on p25 and p26 show?”直接问结果说明了什么。
+选择题的选项也属于题面，不把“the slide lists…”当作学科干扰项，改写成功能或机制上的误解。
+
+检查 `prompt.en` 与 `prompt.zh`（即两种语言的题干）中的裸 `p12`、中文页码、`slide/PowerPoint/课件/幻灯片`、`S84` 等来源定位；
+不把 `SDS-PAGE`、普通英文 `slide`（如 “keratins slide past…”）或 `p53`、`p38`、`p32` 等分子名直接当页码。
+分子名同形时，只有出现明确页码线索（例如 `on p32`、`shown on p57`）才按定位报出。
+来源写在解析、选项或 `source` 中不触发 R7；这些字段不属于题干检查范围。`--rules R7` 可单跑这一条。
+
 ---
 
 ## 8. CLI（真实签名）
@@ -617,7 +630,7 @@ python "$SKILL/scripts/gen_quiz_bank.py" --src q.json --out out/ --dry-run --pri
 | `--quiet` | 只输出关键行 |
 
 **生成器自带闸门**（`00-pipeline.md` 说「出题规则不可关闭」，这里落实为）：
-默认在生成后立即跑六条规则，**有 error 就退出 1**；`--allow-rule-violations` 是显式逃生舱，
+默认在生成后立即跑全部规则（含 R7），**有 error 就退出 1**；`--allow-rule-violations` 是显式逃生舱，
 放行时打印 `[WARN] 未通过但已用 --allow-rule-violations 放行`——**不可能静默跳过**。
 
 题源骨架里的 `TODO` 占位题**故意**过不了闸门，这样骨架不会被误当成成品交付。
@@ -657,7 +670,7 @@ python "$SKILL/scripts/check_quiz_rules.py" --list-rules
 SKILL="$HOME/.dsh/skills/lecture-to-study"
 T="/tmp/lto-quiz-selftest"     # 或任意临时目录
 
-# 1) 违规样例：六条规则必须都报出来，且报出具体题目 id
+# 1) 违规样例：各规则必须都报出来，且报出具体题目 id
 python "$SKILL/scripts/check_quiz_rules.py" "$T/violating-bank.json"           # → exit 1，error 14 / warn 2
 python "$SKILL/scripts/check_quiz_rules.py" "$T/violating-periodic-bank.json"  # → 只有 R2 周期，exit 1
 
